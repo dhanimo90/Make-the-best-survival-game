@@ -6,7 +6,7 @@
 // instead of running the loop, paints it twice and sets window.__shotReady for a screenshot.
 import { BEST_KEY, STEP } from './config.js';
 import { createRandom } from './random.js';
-import { createWorld, EVENT_BUILD, EVENT_DAWN, EVENT_GATHER, EVENT_HIT, EVENT_ITEM, EVENT_NIGHT, EVENT_OVER, EVENT_TORCH, EVENT_WOLF_DOWN } from './world.js';
+import { createWorld, EVENT_BUILD, EVENT_DAWN, EVENT_GATHER, EVENT_HIT, EVENT_ITEM, EVENT_NIGHT, EVENT_OVER, EVENT_RAVEN, EVENT_TORCH, EVENT_TROLL, EVENT_WOLF_DOWN } from './world.js';
 import { ACTION_ATTACK, ACTION_BUILD, ACTION_CONFIRM, ACTION_EAT_BERRY, ACTION_EAT_MEAT, ACTION_MUTE, ACTION_PAUSE, ACTION_TORCH, createInput } from './input.js';
 import { createRenderer, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
 import { stageShot } from './shots.js';
@@ -67,6 +67,8 @@ const sound = (() => {
     wolfDown: () => tone(220, 0.2, 'triangle', 0.12, 110),
     torch: () => tone(500, 0.12, 'sine', 0.1, 800),
     item: () => { tone(660, 0.1, 'triangle', 0.1); setTimeout(() => tone(880, 0.12, 'triangle', 0.1), 90); },
+    troll: () => tone(70, 0.5, 'sawtooth', 0.15, 45),
+    raven: () => { tone(950, 0.07, 'square', 0.05, 620); setTimeout(() => tone(900, 0.06, 'square', 0.04, 600), 110); },
     night: () => tone(420, 0.8, 'sine', 0.05, 700),
     dawn: () => { tone(523, 0.16, 'sine', 0.1); setTimeout(() => tone(659, 0.2, 'sine', 0.1), 140); },
     toggleMute() {
@@ -139,6 +141,8 @@ function runGame() {
     if (events & EVENT_WOLF_DOWN) sound.wolfDown();
     if (events & EVENT_TORCH) sound.torch();
     if (events & EVENT_ITEM) sound.item();
+    if (events & EVENT_TROLL) sound.troll();
+    if (events & EVENT_RAVEN) sound.raven();
     if (events & EVENT_NIGHT) sound.night();
     if (events & EVENT_DAWN) sound.dawn();
   }

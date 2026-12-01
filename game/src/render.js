@@ -1,7 +1,7 @@
 // Everything on screen: the island, its day/night sky, the survivor, the wolves, the campfire
 // and shelter, and the HUD (health, hunger, inventory, day clock, prompts). All of it is drawn
 // on one canvas so a screenshot captures the whole game, HUD included.
-import { FIELD, FONT, GATHER_RANGE, GATHER_TIME, PALETTE, SITE, WOLF } from './config.js';
+import { FIELD, FONT, GATHER_RANGE, GATHER_TIME, PALETTE, RUNESTONES, SITE, WOLF } from './config.js';
 
 export const SCREEN_TITLE = 'title';
 export const SCREEN_PLAY = 'play';
@@ -52,6 +52,12 @@ export function createRenderer(canvas) {
       top = mix(top, PALETTE.skyDusk[0], dusk);
       bottom = mix(bottom, PALETTE.skyDusk[1], dusk);
     }
+    // Misty blue-green mornings, Valheim-style.
+    const morning = state.dayT < 0.32 ? 1 - state.dayT / 0.32 : 0;
+    if (morning > 0) {
+      top = mix(top, PALETTE.skyMist[0], morning * 0.7);
+      bottom = mix(bottom, PALETTE.skyMist[1], morning * 0.7);
+    }
     top = mix(top, PALETTE.skyNight[0], night);
     bottom = mix(bottom, PALETTE.skyNight[1], night);
     const g = ctx.createLinearGradient(0, 0, 0, FIELD.height);
@@ -95,6 +101,24 @@ export function createRenderer(canvas) {
         const tw = 0.4 + 0.6 * Math.abs(Math.sin(state.time * 1.7 + i));
         ctx.globalAlpha = state.night * tw;
         ctx.fillRect(px, py, 2, 2);
+      }
+      ctx.restore();
+    }
+    // God-ray shafts fanning down from the sun at dawn and dusk.
+    const dawn = state.dayT > 0.96 ? (1 - state.dayT) / 0.04 : state.dayT < 0.05 ? 1 - state.dayT / 0.05 : 0;
+    const rayA = Math.max(dusk, dawn) * 0.12;
+    if (rayA > 0.01) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 4; i += 1) {
+        const a = Math.PI / 2 - 0.55 + i * 0.36 + Math.sin(state.time * 0.2 + i) * 0.03;
+        ctx.fillStyle = `rgba(255, 220, 140, ${rayA})`;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(sx + Math.cos(a) * 520, sy + Math.sin(a) * 520);
+        ctx.lineTo(sx + Math.cos(a + 0.14) * 520, sy + Math.sin(a + 0.14) * 520);
+        ctx.closePath();
+        ctx.fill();
       }
       ctx.restore();
     }
@@ -251,6 +275,118 @@ export function createRenderer(canvas) {
         ctx.fill();
       }
     }
+  }
+
+  function drawRunestone(rs, t) {
+    // A standing stone with carved runes; its carvings glow faintly.
+    const glow = 0.25 + 0.2 * Math.sin(t * 1.5 + rs.x);
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    ctx.beginPath();
+    ctx.ellipse(rs.x, rs.y + 30, 26, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#7d838c';
+    roundRect(rs.x - 16, rs.y - 34, 32, 66, 10);
+    ctx.fill();
+    ctx.fillStyle = '#9aa0a6';
+    roundRect(rs.x - 16, rs.y - 34, 32, 22, 10);
+    ctx.fill();
+    // Carved runes.
+    ctx.strokeStyle = `rgba(230, 240, 255, ${0.55 + glow * 0.4})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(rs.x - 6, rs.y - 22); ctx.lineTo(rs.x - 6, rs.y + 8);
+    ctx.moveTo(rs.x - 6, rs.y - 18); ctx.lineTo(rs.x + 2, rs.y - 10);
+    ctx.moveTo(rs.x - 6, rs.y - 10); ctx.lineTo(rs.x + 2, rs.y - 2);
+    ctx.moveTo(rs.x + 8, rs.y - 20); ctx.lineTo(rs.x + 8, rs.y + 10);
+    ctx.moveTo(rs.x + 8, rs.y - 12); ctx.lineTo(rs.x + 14, rs.y - 18);
+    ctx.stroke();
+  }
+
+  function drawRaven(state) {
+    // Huginn circles high overhead, always watching.
+    const t = state.time;
+    const x = 640 + Math.cos(t * 0.12) * 400;
+    const y = 105 + Math.sin(t * 0.084) * 42;
+    const flap = Math.sin(t * 9);
+    const dir = -Math.sin(t * 0.12) > 0 ? 1 : -1; // heading along the circle
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(dir, 1);
+    // Far wing (lighter), body, near wing (dark) — both flap.
+    ctx.fillStyle = '#2c3038';
+    ctx.save();
+    ctx.rotate(0.35 + flap * 0.35);
+    ctx.beginPath(); ctx.ellipse(-6, -3, 12, 4.5, 0.35, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    ctx.fillStyle = '#1a1d24';
+    ctx.beginPath(); ctx.ellipse(0, 0, 11, 6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.save();
+    ctx.rotate(-0.35 - flap * 0.35);
+    ctx.beginPath(); ctx.ellipse(-6, -3, 12, 4.5, -0.35, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    // Head, beak, tail, eye.
+    ctx.beginPath(); ctx.arc(10, -3, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(14, -4); ctx.lineTo(20, -2); ctx.lineTo(14, 0); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-10, 0); ctx.lineTo(-20, -3); ctx.lineTo(-19, 3); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#ffd54f';
+    ctx.beginPath(); ctx.arc(11, -4, 1.5, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  function drawTroll(w, t) {
+    // Valheim's big brute: grey-blue, horned brow, a club, glowing eyes.
+    const bob = Math.sin(t * 4 + w.phase) * 3;
+    ctx.save();
+    ctx.translate(w.x, w.y + bob);
+    // Club in the right hand.
+    ctx.save();
+    ctx.rotate(0.5 + Math.sin(t * 2 + w.phase) * 0.1);
+    ctx.fillStyle = '#5d4037';
+    ctx.fillRect(28, -52, 9, 46);
+    ctx.fillStyle = '#8d6e63';
+    ctx.beginPath(); ctx.arc(32, -54, 9, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    // Legs.
+    ctx.strokeStyle = '#5a6b7a';
+    ctx.lineWidth = 10;
+    for (const lx of [-14, 14]) {
+      ctx.beginPath();
+      ctx.moveTo(lx, 18);
+      ctx.lineTo(lx + Math.sin(t * 4 + w.phase + lx) * 5, 34);
+      ctx.stroke();
+    }
+    // Big grey-blue body and belly.
+    ctx.fillStyle = '#7b8ea0';
+    ctx.beginPath();
+    ctx.ellipse(0, -6, 30, 34, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#93a7b8';
+    ctx.beginPath();
+    ctx.ellipse(0, 4, 20, 22, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Arms.
+    ctx.strokeStyle = '#7b8ea0';
+    ctx.lineWidth = 11;
+    ctx.beginPath(); ctx.moveTo(-24, -18); ctx.lineTo(-36, 6); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(24, -18); ctx.lineTo(34, -8); ctx.stroke();
+    // Head, horned brow, glowing eyes, tusks.
+    ctx.fillStyle = '#7b8ea0';
+    ctx.beginPath(); ctx.arc(0, -44, 16, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#5a6b7a';
+    ctx.beginPath(); ctx.moveTo(-12, -52); ctx.lineTo(-16, -62); ctx.lineTo(-8, -54); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(12, -52); ctx.lineTo(16, -62); ctx.lineTo(8, -54); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#ffd54f';
+    ctx.beginPath(); ctx.arc(-6, -46, 3, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(6, -46, 3, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff3e0';
+    ctx.beginPath(); ctx.moveTo(-8, -36); ctx.lineTo(-6, -30); ctx.lineTo(-4, -36); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(8, -36); ctx.lineTo(6, -30); ctx.lineTo(4, -36); ctx.closePath(); ctx.fill();
+    // HP bar.
+    if (w.hp < w.maxHp) {
+      ctx.fillStyle = '#e53935';
+      ctx.fillRect(-20, -72, 40 * (w.hp / w.maxHp), 5);
+    }
+    ctx.restore();
   }
 
   function drawCampfire(state) {
@@ -421,7 +557,7 @@ export function createRenderer(canvas) {
     ctx.arc(28, -8, w.alpha ? 3.5 : 2.5, 0, Math.PI * 2);
     ctx.fill();
     // HP pips.
-    if (w.hp < WOLF.hp) {
+    if (w.hp < w.maxHp) {
       ctx.fillStyle = '#e53935';
       ctx.fillRect(14, -34, 10 * w.hp, 4);
     }
@@ -461,17 +597,35 @@ export function createRenderer(canvas) {
     ctx.fillStyle = PALETTE.playerShirt;
     roundRect(-11, -6, 22, 22, 8);
     ctx.fill();
+    // Fur cape on the shoulders.
+    ctx.fillStyle = '#6d4c41';
+    ctx.beginPath(); ctx.ellipse(-8, -4, 8, 5, -0.4, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(8, -4, 8, 5, 0.4, 0, Math.PI * 2); ctx.fill();
     // Head.
     ctx.fillStyle = PALETTE.playerSkin;
     ctx.beginPath();
     ctx.arc(0, -16, 11, 0, Math.PI * 2);
     ctx.fill();
-    // Hat.
-    ctx.fillStyle = PALETTE.playerHat;
+    // Viking helmet: steel dome with two horns.
+    ctx.fillStyle = '#8d9aa5';
     ctx.beginPath();
     ctx.arc(0, -19, 11, Math.PI, 0);
     ctx.fill();
+    ctx.fillStyle = '#7d8b96';
     ctx.fillRect(-14, -20, 28, 4);
+    ctx.fillStyle = '#fff3e0';
+    ctx.beginPath();
+    ctx.moveTo(-11, -24);
+    ctx.quadraticCurveTo(-22, -34, -20, -42);
+    ctx.quadraticCurveTo(-14, -34, -8, -26);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(11, -24);
+    ctx.quadraticCurveTo(22, -34, 20, -42);
+    ctx.quadraticCurveTo(14, -34, 8, -26);
+    ctx.closePath();
+    ctx.fill();
     // Weapon: a spear once crafted, else the axe.
     const spear = state.items.spear;
     if (p.swing > 0) {
@@ -662,9 +816,9 @@ export function createRenderer(canvas) {
     ctx.font = '13px ' + FONT;
     ctx.fillText(`NIGHTS ${state.daysSurvived}`, FIELD.width - 28, 66);
     ctx.textAlign = 'left';
-    // Bottom-left inventory: resources, then crafted gear (lit when owned).
+    // Bottom-left inventory: resources (raw + cooked meat), then crafted gear (lit when owned).
     const inv = state.inv;
-    const resText = `🪵 ${inv.wood}   🪨 ${inv.stone}   🫐 ${inv.berries}   🍖 ${inv.meat}`;
+    const resText = `🪵 ${inv.wood}   🪨 ${inv.stone}   🫐 ${inv.berries}   🍖 ${inv.meat}   🍗 ${inv.cooked}`;
     ctx.font = 'bold 16px ' + FONT;
     const resW = ctx.measureText(resText).width;
     const gear = [
@@ -729,12 +883,30 @@ export function createRenderer(canvas) {
       ctx.fillText(banner, FIELD.width / 2, 152);
       ctx.textAlign = 'left';
     }
+    // Big day banner (dawn) / night warning, centred, fading.
+    if (state.banner.t > 0) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, state.banner.t);
+      ctx.font = 'bold 30px ' + FONT;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(8, 12, 26, 0.85)';
+      ctx.fillText(state.banner.text, FIELD.width / 2 + 2, 222);
+      ctx.fillStyle = '#ffe082';
+      ctx.fillText(state.banner.text, FIELD.width / 2, 220);
+      ctx.restore();
+      ctx.textAlign = 'left';
+    }
     // Night danger banner.
     if (state.night > 0.5 && state.wolves.length > 0) {
+      const trolls = state.wolves.filter((w) => w.troll).length;
+      const wolves = state.wolves.length - trolls;
       ctx.fillStyle = '#ff5252';
       ctx.font = 'bold 15px ' + FONT;
       ctx.textAlign = 'right';
-      ctx.fillText(`🐺 ${state.wolves.length} WOLF${state.wolves.length > 1 ? 'ES' : ''} NEARBY — SPACE TO ATTACK`, FIELD.width - 16, 92);
+      let line = '';
+      if (wolves > 0) line = `🐺 ${wolves} WOLF${wolves === 1 ? '' : 'ES'} NEARBY — SPACE TO ATTACK`;
+      if (trolls > 0) line = line ? `${line}  •  👹 TROLL!` : '👹 A TROLL WALKS AMONG THEM — SPACE TO ATTACK';
+      ctx.fillText(line, FIELD.width - 16, 92);
       ctx.textAlign = 'left';
     }
   }
@@ -754,6 +926,10 @@ export function createRenderer(canvas) {
     if (state.gatherTarget) {
       const kind = state.gatherTarget.kind;
       return kind === 'tree' ? 'Chopping… hold E' : kind === 'rock' ? 'Mining… hold E' : 'Picking berries… hold E';
+    }
+    // A runestone close by speaks its lore.
+    for (const rs of RUNESTONES) {
+      if (Math.hypot(p.x - rs.x, p.y - rs.y) < 90) return rs.lore;
     }
     // Nearest resource hint.
     let best = null;
@@ -779,11 +955,32 @@ export function createRenderer(canvas) {
     // Entities sorted by y so nearer things draw over farther ones.
     const items = [];
     for (const r of state.resources) items.push({ y: r.y, draw: () => (r.kind === 'tree' ? drawTree(r, state.time) : r.kind === 'rock' ? drawRock(r) : drawBush(r)) });
+    for (const rs of RUNESTONES) items.push({ y: rs.y, draw: () => drawRunestone(rs, state.time) });
     items.push({ y: SITE.y, draw: () => { drawShelter(state); drawCampfire(state); } });
-    for (const w of state.wolves) items.push({ y: w.y, draw: () => drawWolf(w, state.time) });
+    for (const w of state.wolves) items.push({ y: w.y, draw: () => (w.troll ? drawTroll(w, state.time) : drawWolf(w, state.time)) });
     items.push({ y: state.player.y, draw: () => drawPlayer(state) });
     items.sort((a, b) => a.y - b.y);
     for (const it of items) it.draw();
+    // Huginn circles overhead.
+    drawRaven(state);
+    // Drifting mist banks, thickest at dawn and dusk — Valheim fog.
+    const dawnF = state.dayT > 0.96 ? (1 - state.dayT) / 0.04 : state.dayT < 0.05 ? 1 - state.dayT / 0.05 : 0;
+    const duskF = state.dayT > 0.45 && state.dayT < 0.62 ? 1 - Math.abs(state.dayT - 0.535) / 0.085 : 0;
+    const mistA = 0.07 + 0.13 * Math.max(dawnF, duskF) + 0.02 * state.night;
+    ctx.save();
+    for (let i = 0; i < 5; i += 1) {
+      const mx = ((i * 397 + state.time * 11) % 1500) - 110;
+      const my = 150 + i * 95 + Math.sin(state.time * 0.3 + i * 2.2) * 8;
+      ctx.globalAlpha = mistA * (0.7 + 0.3 * Math.sin(state.time * 0.5 + i * 1.7));
+      ctx.fillStyle = '#dfe9ec';
+      ctx.beginPath();
+      ctx.ellipse(mx, my, 190, 26, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(mx + 90, my + 10, 130, 20, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
     // Fireflies drift at night.
     if (state.night > 0.1) {
       for (let i = 0; i < 12; i += 1) {
@@ -904,6 +1101,8 @@ export function createRenderer(canvas) {
         'Goal: build a campfire before dark — then a shelter — then see the dawn.',
         'Chop wood • mine stone • pick berries • build a campfire & shelter',
         'Wolves hunt after dark — your spear, shield, torch and fire are your friends.',
+        'Huginn the raven watches from above — heed his counsel.',
+        'From the third night, something large moves in the dark…',
         '',
         'Move: WASD / arrows    Gather: hold E    Build: B    Eat: Q / F',
         'Attack: SPACE or click    Torch: T (2 wood)    Pause: P    Mute: M',
@@ -925,7 +1124,7 @@ export function createRenderer(canvas) {
     if (screen === SCREEN_OVER) {
       overlay('THE ISLAND CLAIMS YOU', [
         `You survived ${state.daysSurvived} night${state.daysSurvived === 1 ? '' : 's'} on Ember Isle.`,
-        `Score ${state.score}  •  Gathered ${state.gathered}  •  Built ${state.builtCount}  •  Wolves beaten ${state.wolvesDown}`,
+        `Score ${state.score}  •  Gathered ${state.gathered}  •  Built ${state.builtCount}  •  Wolves beaten ${state.wolvesDown}  •  Trolls beaten ${state.trollsDown}`,
         '',
         'Press SPACE or click to try again',
         best > 0 ? `Best score: ${best}` : '',

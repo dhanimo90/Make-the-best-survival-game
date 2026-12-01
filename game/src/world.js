@@ -4,6 +4,12 @@
 // screenshot scenes rely on.
 import {
   CAMPFIRE_COST,
+  COOKED_BUFF_RATE,
+  COOKED_BUFF_SECONDS,
+  COOKED_HUNGER,
+  COOK_TIME,
+  DAY_BANNERS,
+  DAY_BANNER_LATE,
   DAY_LENGTH,
   FIELD,
   GATHER_RANGE,
@@ -11,7 +17,9 @@ import {
   HUNGER,
   NIGHT_START,
   PLAYER,
+  RAVEN_HINTS,
   REGEN,
+  RUNESTONES,
   SCORE,
   SHELTER_COST,
   SHIELD_COST,
@@ -22,6 +30,8 @@ import {
   SPEAR_RANGE,
   TORCH_COST,
   TORCH_LIGHT,
+  TROLL,
+  TROLL_CHANCE,
   WOLF,
   WOLF_ALPHA,
 } from './config.js';
@@ -35,6 +45,8 @@ export const EVENT_GATHER = 32;
 export const EVENT_WOLF_DOWN = 64;
 export const EVENT_TORCH = 128;
 export const EVENT_ITEM = 256;
+export const EVENT_TROLL = 512;
+export const EVENT_RAVEN = 1024;
 
 const KIND_YIELD = { tree: 'wood', rock: 'stone', bush: 'berries' };
 const KIND_HITS = { tree: 3, rock: 2, bush: 2 };
@@ -49,14 +61,19 @@ export function createWorld(random) {
     day: 1,
     dayT: 0.22, // start late morning so the first day is generous
     night: 0,
-    player: { x: 640, y: 520, face: -Math.PI / 2, hp: 100, hunger: 100, swing: 0, attackCd: 0, invuln: 0, walkPhase: 0, moving: false },
-    inv: { wood: 0, stone: 0, berries: 0, meat: 0 },
+    player: { x: 640, y: 520, face: -Math.PI / 2, hp: 100, hunger: 100, swing: 0, attackCd: 0, invuln: 0, walkPhase: 0, moving: false, buff: 0 },
+    inv: { wood: 0, stone: 0, berries: 0, meat: 0, cooked: 0 },
     resources: [],
     decor: [],
     campfire: { built: false },
     shelter: { built: false },
     torch: { lit: false },
     items: { spear: false, shield: false },
+    // Huginn the raven: circles overhead and offers counsel on a timer and at key moments.
+    raven: { hintT: 14, hintIdx: 0, saidDusk: false, saidWolf: false, saidLow: false },
+    // A big centred banner (dawn of a new day, night warning) — text + seconds left.
+    banner: { text: '', t: 0 },
+    cookT: 0,
     floaters: [],
     particles: [],
     emberTimer: 0,
@@ -68,6 +85,8 @@ export function createWorld(random) {
     gathered: 0,
     builtCount: 0,
     wolvesDown: 0,
+    trollsDown: 0,
+    trollFirstDay: 0,
     daysSurvived: 0,
     over: false,
     message: '',
@@ -86,6 +105,9 @@ export function createWorld(random) {
       const y = 120 + random() * (FIELD.height - 220);
       if (dist(x, y, SITE.x, SITE.y) < 150) continue;
       if (dist(x, y, 640, 520) < 80) continue;
+      let blocked = false;
+      for (const rs of RUNESTONES) if (dist(x, y, rs.x, rs.y) < 70) { blocked = true; break; }
+      if (blocked) continue;
       let ok = true;
       for (const r of state.resources) if (dist(x, y, r.x, r.y) < minGap) { ok = false; break; }
       if (!ok) continue;
@@ -99,14 +121,17 @@ export function createWorld(random) {
     state.day = 1;
     state.dayT = 0.22;
     state.night = 0;
-    state.player = { x: 640, y: 520, face: -Math.PI / 2, hp: 100, hunger: 100, swing: 0, attackCd: 0, invuln: 0, walkPhase: 0, moving: false };
-    state.inv = { wood: 0, stone: 0, berries: 0, meat: 0 };
+    state.player = { x: 640, y: 520, face: -Math.PI / 2, hp: 100, hunger: 100, swing: 0, attackCd: 0, invuln: 0, walkPhase: 0, moving: false, buff: 0 };
+    state.inv = { wood: 0, stone: 0, berries: 0, meat: 0, cooked: 0 };
     state.resources = [];
     state.decor = [];
     state.campfire = { built: false };
     state.shelter = { built: false };
     state.torch = { lit: false };
     state.items = { spear: false, shield: false };
+    state.raven = { hintT: 14, hintIdx: 0, saidDusk: false, saidWolf: false, saidLow: false };
+    state.banner = { text: '', t: 0 };
+    state.cookT = 0;
     state.floaters = [];
     state.particles = [];
     state.emberTimer = 0;
@@ -118,6 +143,8 @@ export function createWorld(random) {
     state.gathered = 0;
     state.builtCount = 0;
     state.wolvesDown = 0;
+    state.trollsDown = 0;
+    state.trollFirstDay = 0;
     state.daysSurvived = 0;
     state.over = false;
     state.message = '';
@@ -141,6 +168,12 @@ export function createWorld(random) {
   function say(text, seconds = 3) {
     state.message = text;
     state.messageT = seconds;
+  }
+
+  /** Huginn speaks: the toast line plus a caw sound event for the caller to play. */
+  function sayRaven(text) {
+    say(text, 4);
+    return EVENT_RAVEN;
   }
 
   function addFloater(x, y, text) {
@@ -279,12 +312,22 @@ export function createWorld(random) {
       say('Ate berries. +25 hunger.');
       return true;
     }
-    if (kind === 'meat' && state.inv.meat > 0) {
-      state.inv.meat -= 1;
-      p.hunger = Math.min(PLAYER.maxHunger, p.hunger + 30);
-      p.hp = Math.min(PLAYER.maxHp, p.hp + 6);
-      say('Ate cooked meat. +30 hunger.');
-      return true;
+    if (kind === 'meat') {
+      // Cooked meat first: +50 hunger now, +15 health over the next seconds.
+      if (state.inv.cooked > 0) {
+        state.inv.cooked -= 1;
+        p.hunger = Math.min(PLAYER.maxHunger, p.hunger + COOKED_HUNGER);
+        p.buff = COOKED_BUFF_SECONDS;
+        say('Ate cooked meat. +50 hunger — strength returns!');
+        return true;
+      }
+      if (state.inv.meat > 0) {
+        state.inv.meat -= 1;
+        p.hunger = Math.min(PLAYER.maxHunger, p.hunger + 30);
+        p.hp = Math.min(PLAYER.maxHp, p.hp + 6);
+        say('Ate raw meat. +30 hunger. (Cook it by the fire for more!)');
+        return true;
+      }
     }
     return false;
   }
@@ -322,20 +365,30 @@ export function createWorld(random) {
       w.y += Math.sin(ang) * kb * 0.12;
       if (w.hp <= 0) {
         w.dead = true;
-        state.wolvesDown += 1;
-        if (w.alpha) {
-          state.score += SCORE.alphaWolf;
-          state.inv.meat += 2;
-          say('Alpha wolf down! +2 meat.');
-          addFloater(w.x, w.y - 30, '+25 Alpha wolf!');
+        if (w.troll) {
+          state.trollsDown += 1;
+          state.score += SCORE.troll;
+          state.inv.meat += 3;
+          say('Troll down! +3 meat. The island is a little safer.');
+          addFloater(w.x, w.y - 56, '+100 Troll down!');
+          burst(w.x, w.y, '#78909c', 16, 110);
+          events |= EVENT_TROLL;
         } else {
-          state.score += SCORE.wolf;
-          state.inv.meat += 1;
-          say('Wolf down! +1 meat.');
-          addFloater(w.x, w.y - 30, '+15 Wolf down!');
+          state.wolvesDown += 1;
+          if (w.alpha) {
+            state.score += SCORE.alphaWolf;
+            state.inv.meat += 2;
+            say('Alpha wolf down! +2 meat.');
+            addFloater(w.x, w.y - 30, '+25 Alpha wolf!');
+          } else {
+            state.score += SCORE.wolf;
+            state.inv.meat += 1;
+            say('Wolf down! +1 meat.');
+            addFloater(w.x, w.y - 30, '+15 Wolf down!');
+          }
+          burst(w.x, w.y, '#8d6e63', 10, 90);
+          events |= EVENT_WOLF_DOWN;
         }
-        burst(w.x, w.y, '#8d6e63', 10, 90);
-        events |= EVENT_WOLF_DOWN;
       }
     }
     state.wolves = state.wolves.filter((w) => !w.dead);
@@ -353,8 +406,15 @@ export function createWorld(random) {
       if (side === 2) { x = 60; y = 60 + random() * (FIELD.height - 120); }
       if (side === 3) { x = FIELD.width - 60; y = 60 + random() * (FIELD.height - 120); }
       if (dist(x, y, state.player.x, state.player.y) < 380) continue;
+      // From night 3 onward, a spawn may be a troll instead of a wolf — at most one alive.
+      const trollAlive = state.wolves.some((w) => w.troll);
+      if (state.day >= 3 && !trollAlive && random() < TROLL_CHANCE) {
+        if (state.trollFirstDay === 0) state.trollFirstDay = state.day;
+        state.wolves.push({ x, y, hp: TROLL.hp, maxHp: TROLL.hp, biteCd: 0, fleeing: false, phase: random() * Math.PI * 2, troll: true, alpha: false, speed: TROLL.speed, bite: TROLL.bite, biteRange: TROLL.biteRange, radius: TROLL.radius });
+        return;
+      }
       const alpha = state.day >= 2 && random() < 0.3;
-      state.wolves.push({ x, y, hp: alpha ? WOLF_ALPHA.hp : WOLF.hp, biteCd: 0, fleeing: false, phase: random() * Math.PI * 2, alpha, speed: alpha ? WOLF_ALPHA.speed : WOLF.speed, bite: alpha ? WOLF_ALPHA.bite : WOLF.biteDamage, radius: alpha ? WOLF_ALPHA.radius : WOLF.radius });
+      state.wolves.push({ x, y, hp: alpha ? WOLF_ALPHA.hp : WOLF.hp, maxHp: alpha ? WOLF_ALPHA.hp : WOLF.hp, biteCd: 0, fleeing: false, phase: random() * Math.PI * 2, alpha, speed: alpha ? WOLF_ALPHA.speed : WOLF.speed, bite: alpha ? WOLF_ALPHA.bite : WOLF.biteDamage, radius: alpha ? WOLF_ALPHA.radius : WOLF.radius });
       return;
     }
   }
@@ -379,6 +439,7 @@ export function createWorld(random) {
     state.particles = state.particles.filter((pt) => pt.t < pt.life);
     if (state.flash > 0) state.flash -= dt;
     if (state.bannerT > 0) state.bannerT -= dt;
+    if (state.banner.t > 0) state.banner.t -= dt;
     if (mode === 'title') {
       // A calm island behind the title screen: late morning, nothing drains, nothing hunts.
       state.dayT = 0.3;
@@ -400,6 +461,7 @@ export function createWorld(random) {
       state.score += SCORE.dawn;
       p.hp = Math.min(PLAYER.maxHp, p.hp + 10);
       say(`Day ${state.day} — you survived the night! +100`);
+      state.banner = { text: DAY_BANNERS[state.day] ?? `DAY ${state.day} — ${DAY_BANNER_LATE}`, t: 4 };
       events |= EVENT_DAWN;
       // The island regrows a little at dawn.
       const trees = state.resources.filter((r) => r.kind === 'tree').length;
@@ -411,12 +473,40 @@ export function createWorld(random) {
     }
     state.night = nightFactor(state.dayT);
     if (state.night > 0.6 && !state.wasNight) {
-      say('Night falls — stay near your campfire!');
       events |= EVENT_NIGHT;
       if (!state.campfire.built) events |= tryCraftTorch(true);
+      state.banner = { text: 'The forest is moving — they come at night.', t: 3 };
+      if (!state.raven.saidDusk) {
+        state.raven.saidDusk = true;
+        events |= sayRaven('Huginn: Night falls — keep your fire lit, little viking.');
+      } else {
+        say('Night falls — stay near your campfire!');
+      }
     }
     state.wasNight = state.night > 0.6;
     void prevT;
+
+    // --- Huginn the raven: counsel on a timer, and when the player is hurting ---
+    if (p.hp < 35 && !state.raven.saidLow) {
+      state.raven.saidLow = true;
+      events |= sayRaven('Huginn: Your wounds are deep — rest by the fire.');
+    } else if (p.hp > 70) {
+      state.raven.saidLow = false;
+    }
+    state.raven.hintT -= dt;
+    if (state.raven.hintT <= 0) {
+      state.raven.hintT = 20;
+      if (!state.campfire.built && state.dayT > 0.45) {
+        events |= sayRaven('Huginn: Night falls soon — build your fire first.');
+      } else if (state.night > 0.5 && state.wolves.length > 0) {
+        events |= sayRaven('Huginn: Wolves hunt after dark — spear ready.');
+      } else if (p.hp < 40) {
+        events |= sayRaven('Huginn: Your wounds are deep — rest by the fire.');
+      } else {
+        events |= sayRaven(RAVEN_HINTS[state.raven.hintIdx % RAVEN_HINTS.length]);
+        state.raven.hintIdx += 1;
+      }
+    }
 
     // --- movement ---
     const len = Math.hypot(input.mx, input.my);
@@ -478,6 +568,21 @@ export function createWorld(random) {
     events |= tryCraftSpear();
     events |= tryCraftShield();
 
+    // --- cooking: raw meat roasts itself by a lit campfire (Valheim-style) ---
+    if (state.campfire.built && state.inv.meat > 0 && dist(p.x, p.y, SITE.x, SITE.y) < 200) {
+      state.cookT += dt;
+      if (state.cookT >= COOK_TIME) {
+        state.cookT = 0;
+        state.inv.meat -= 1;
+        state.inv.cooked += 1;
+        state.score += SCORE.cooked;
+        addFloater(p.x, p.y - 44, '+1 Cooked Meat!');
+        say('Meat roasted by the fire! Cooked meat feeds you better.');
+      }
+    } else {
+      state.cookT = 0;
+    }
+
     // --- fire embers: sparks rise from the campfire (and the torch) ---
     state.emberTimer -= dt;
     if (state.emberTimer <= 0) {
@@ -498,6 +603,11 @@ export function createWorld(random) {
     if (p.hunger <= 0) p.hp -= HUNGER.starvingHp * dt;
     if (nearFire) p.hp = Math.min(PLAYER.maxHp, p.hp + REGEN.nearFire * dt);
     if (nearShelter) p.hp = Math.min(PLAYER.maxHp, p.hp + REGEN.nearShelter * dt);
+    // A cooked-meat food buff keeps healing for a few seconds after eating.
+    if (p.buff > 0) {
+      p.buff -= dt;
+      p.hp = Math.min(PLAYER.maxHp, p.hp + COOKED_BUFF_RATE * dt);
+    }
     if (p.hp <= 0) {
       p.hp = 0;
       state.over = true;
@@ -509,8 +619,13 @@ export function createWorld(random) {
     if (state.night > 0.5 && state.wolves.length < cap) {
       state.spawnTimer -= dt;
       if (state.spawnTimer <= 0) {
+        const before = state.wolves.length;
         spawnWolf();
         state.spawnTimer = 11;
+        if (state.wolves.length > before && !state.raven.saidWolf && state.day === 1) {
+          state.raven.saidWolf = true;
+          events |= sayRaven('Huginn: Wolves hunt after dark — keep your spear ready.');
+        }
       }
     }
     for (const w of state.wolves) {
@@ -523,6 +638,10 @@ export function createWorld(random) {
       if (w.fleeing) {
         dirX = w.x - p.x;
         dirY = w.y - p.y;
+      } else if (w.troll) {
+        // A troll lumbers straight at you — fire and torch do not turn it.
+        dirX = p.x - w.x;
+        dirY = p.y - w.y;
       } else if (state.torch.lit && dTorch < TORCH_LIGHT + 40 && dPlayer > 55) {
         // Circle the torchlight, never stepping into it.
         dirX = w.x - p.x;
@@ -549,7 +668,7 @@ export function createWorld(random) {
         w.x = Math.min(FIELD.width - 20, Math.max(20, w.x));
         w.y = Math.min(FIELD.height - 20, Math.max(50, w.y));
       }
-      if (!w.fleeing && dPlayer < WOLF.biteRange && w.biteCd <= 0 && p.invuln <= 0) {
+      if (!w.fleeing && dPlayer < (w.biteRange ?? WOLF.biteRange) && w.biteCd <= 0 && p.invuln <= 0) {
         // A wooden shield halves the bite (rounded down, minimum 1).
         const bite = w.bite ?? WOLF.biteDamage;
         p.hp -= state.items.shield ? Math.max(SHIELD_MIN_BITE, Math.floor(bite / 2)) : bite;
@@ -558,7 +677,7 @@ export function createWorld(random) {
         state.flash = 0.25;
         burst(p.x, p.y, '#e53935', 8, 80);
         events |= EVENT_HIT;
-        say('A wolf bit you! Fight it off or run to the fire.');
+        say(w.troll ? 'The troll smashed you! Fight it off!' : 'A wolf bit you! Fight it off or run to the fire.');
         if (p.hp <= 0) {
           p.hp = 0;
           state.over = true;

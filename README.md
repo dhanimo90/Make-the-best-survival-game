@@ -31,6 +31,15 @@ You are the lone survivor on Ember Isle. One day lasts 75 seconds: 45 seconds of
 
 Health and hunger drain over time; hunger at zero drains health. A lit campfire keeps wolves outside its light, slows your hunger drain, and lets you recover health. A shelter lets you recover anywhere near it. From day 2, faster alpha wolves (3 hits, worth +25) join the hunt. Survive each dawn for +100 points.
 
+## Valheim-inspired touches
+
+- **Huginn the raven** circles overhead and offers counsel — watch the toast line for his hints at dusk, at the first wolf, and when you are hurting.
+- **Mist and god rays** — drifting fog banks, misty blue-green mornings and golden light shafts at dawn and dusk.
+- **Runestones** — two standing stones carry old lore; walk close to read them.
+- **Viking look** — a horned helmet and fur cape.
+- **Cooked meat** — raw meat roasts itself while you stand by a lit campfire (3 s each). Cooked meat restores +50 hunger and heals +15 health over a few seconds.
+- **Troll** — from the third night, a huge slow troll may lumber out of the dark (6 hits, +100, drops 3 meat). Fire and torchlight do not turn it — your spear does.
+
 ## Screenshots
 
 The game stages its own screenshot scenes deterministically (`?shot=start|day|night|dawn&seed=1`, see `shots.json`): title over the island at noon, gathering with a fresh campfire, a night siege with two wolves circling the firelight, and the morning after the first night with a shelter standing and a wolf fleeing.

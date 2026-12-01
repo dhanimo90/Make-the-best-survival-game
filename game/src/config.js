@@ -52,14 +52,51 @@ export const WOLF = {
 
 export const WOLF_ALPHA = { speed: 175, hp: 3, bite: 12, radius: 17 };
 
+/** The troll — Valheim's big brute. From night 3 onward, slow, huge, hits like a cart. */
+export const TROLL = { speed: 70, hp: 6, bite: 18, biteRange: 50, radius: 30 };
+/** Chance a night spawn (day 3+) is a troll instead of a wolf, while none lives. */
+export const TROLL_CHANCE = 0.3;
+
+/** Meat cooks itself near a lit campfire: seconds of standing by the fire per meat. */
+export const COOK_TIME = 3;
+/** Cooked meat: +50 hunger at once, then +15 health over 6 seconds (a Valheim food buff). */
+export const COOKED_HUNGER = 50;
+export const COOKED_BUFF_SECONDS = 6;
+export const COOKED_BUFF_RATE = 2.5;
+
+/** Standing stones with old lore. Walking close shows the stone's line in the prompt. */
+export const RUNESTONES = [
+  { x: 175, y: 215, lore: "ᚱ Runestone: 'Only the brave feast in Valhalla.'" },
+  { x: 1105, y: 300, lore: "ᚱ Runestone: 'The fire keeps the dark at bay.'" },
+];
+
+/** Huginn's counsel, in rotation when nothing urgent is happening. */
+export const RAVEN_HINTS = [
+  'Huginn: The island provides — gather, build, survive.',
+  'Huginn: Stone and wood make a home. The fire makes it yours.',
+  'Huginn: The runestones remember the old ones.',
+  'Huginn: Berries fill the belly. Meat fills the soul.',
+  'Huginn: A spear in hand is worth two in the bush.',
+];
+
+/** What the dawn banner says each new day. */
+export const DAY_BANNERS = {
+  2: 'DAY 2 — The forest stirs...',
+  3: 'DAY 3 — Something large moves in the dark...',
+};
+/** Fallback banner for day 4 and beyond. */
+export const DAY_BANNER_LATE = 'The island remembers...';
+
 /** Hunger drains this fast per second (night is hungrier, a campfire is kinder). */
 export const HUNGER = { day: 0.9, night: 1.25, nearFire: 0.45, starvingHp: 2 };
 export const REGEN = { nearFire: 1.5, nearShelter: 1.0 };
 
-export const SCORE = { gather: 5, build: 25, wolf: 15, alphaWolf: 25, torch: 10, spear: 15, shield: 15, dawn: 100 };
+export const SCORE = { gather: 5, build: 25, wolf: 15, alphaWolf: 25, troll: 100, cooked: 10, torch: 10, spear: 15, shield: 15, dawn: 100 };
 
 export const PALETTE = {
   skyDay: ['#7ec8f7', '#bfe8ff'],
+  /** Misty blue-green mornings, Valheim-style. */
+  skyMist: ['#8fb8c9', '#cfe0d2'],
   skyDusk: ['#ff9a5c', '#ffd9a0'],
   skyNight: ['#0b1030', '#1c2a55'],
   sea: '#2f7fc2',

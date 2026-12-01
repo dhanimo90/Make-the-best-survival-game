@@ -28,7 +28,17 @@ export const SHELTER_COST = { wood: 5, stone: 3 };
 export const TORCH_COST = { wood: 2 };
 export const SPEAR_COST = { wood: 3, stone: 2 };
 export const SHIELD_COST = { wood: 4 };
-/** Spear reach / damage: a normal wolf (2 HP) dies in one spear hit, an alpha (3 HP) in two. */
+/** Spear reach / damage by level: 0 = axe, 1 = spear, 2 = sharpened, 3 = ember. */
+export const SPEAR_LEVELS = [
+  { range: 78, damage: 1 },
+  { range: 120, damage: 2 },
+  { range: 135, damage: 3 },
+  { range: 150, damage: 4 },
+];
+/** Upgrades are forged at the campfire: level 2 needs stone, level 3 stone + cooked meat. */
+export const SPEAR_UPGRADE_2 = { stone: 3 };
+export const SPEAR_UPGRADE_3 = { stone: 4, cooked: 2 };
+/** A normal wolf (2 HP) dies in one spear hit, an alpha (3 HP) in two. */
 export const SPEAR_RANGE = 120;
 export const SPEAR_DAMAGE = 2;
 /** A wooden shield halves a wolf bite (rounded down, minimum 1). */
@@ -56,6 +66,26 @@ export const WOLF_ALPHA = { speed: 175, hp: 3, bite: 12, radius: 17 };
 export const TROLL = { speed: 70, hp: 6, bite: 18, biteRange: 50, radius: 30 };
 /** Chance a night spawn (day 3+) is a troll instead of a wolf, while none lives. */
 export const TROLL_CHANCE = 0.3;
+
+/** Skeletons — fast, fragile, they hunt in packs from night 2. No meat, just bones. */
+export const SKELETON = { speed: 185, hp: 1, bite: 6, biteRange: 30, radius: 13 };
+/** Chance a night spawn (day 2+) is a skeleton pack instead of a lone wolf. */
+export const SKELETON_CHANCE = 0.45;
+
+/** The Draugr King — the boss. Night 5, then every third night. Fire will not turn him. */
+export const BOSS = { speed: 90, hp: 12, bite: 20, biteRange: 56, radius: 34 };
+
+/** The longship on the beach: build it, stock it, and sail home — the way to win. */
+export const SHIP = { x: 250, y: 630 };
+export const SHIP_COST = { wood: 20, stone: 8, cooked: 5 };
+/** Standing within this radius of the ship adds carried materials to it. */
+export const SHIP_RADIUS = 120;
+
+/** The old forest in the north-east corner: dark ground where mushrooms grow. */
+export const OLD_FOREST = { x: 1100, y: 165, rx: 150, ry: 70 };
+/** Mushrooms: eaten on their own when hunger runs low, +20 hunger and +5 health. */
+export const MUSHROOM_HUNGER = 20;
+export const MUSHROOM_HEAL = 5;
 
 /** Meat cooks itself near a lit campfire: seconds of standing by the fire per meat. */
 export const COOK_TIME = 3;
@@ -91,7 +121,7 @@ export const DAY_BANNER_LATE = 'The island remembers...';
 export const HUNGER = { day: 0.9, night: 1.25, nearFire: 0.45, starvingHp: 2 };
 export const REGEN = { nearFire: 1.5, nearShelter: 1.0 };
 
-export const SCORE = { gather: 5, build: 25, wolf: 15, alphaWolf: 25, troll: 100, cooked: 10, torch: 10, spear: 15, shield: 15, dawn: 100 };
+export const SCORE = { gather: 5, build: 25, wolf: 15, alphaWolf: 25, skeleton: 10, troll: 100, boss: 200, cooked: 10, torch: 10, spear: 15, spear2: 25, spear3: 25, shield: 15, win: 500, dawn: 100 };
 
 export const PALETTE = {
   skyDay: ['#7ec8f7', '#bfe8ff'],

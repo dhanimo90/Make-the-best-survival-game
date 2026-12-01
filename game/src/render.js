@@ -1,12 +1,13 @@
 // Everything on screen: the island, its day/night sky, the survivor, the wolves, the campfire
 // and shelter, and the HUD (health, hunger, inventory, day clock, prompts). All of it is drawn
 // on one canvas so a screenshot captures the whole game, HUD included.
-import { FIELD, FONT, GATHER_RANGE, GATHER_TIME, PALETTE, RUNESTONES, SITE, WOLF } from './config.js';
+import { FIELD, FONT, GATHER_RANGE, GATHER_TIME, OLD_FOREST, PALETTE, RUNESTONES, SHIP, SHIP_COST, SHIP_RADIUS, SITE, WOLF } from './config.js';
 
 export const SCREEN_TITLE = 'title';
 export const SCREEN_PLAY = 'play';
 export const SCREEN_PAUSED = 'paused';
 export const SCREEN_OVER = 'over';
+export const SCREEN_WIN = 'win';
 
 function lerp(a, b, t) {
   return a + (b - a) * t;
@@ -157,6 +158,13 @@ export function createRenderer(canvas) {
       ctx.moveTo(tx + 4, ty); ctx.lineTo(tx + 6, ty - 9);
       ctx.stroke();
     }
+    // The old forest: a dark patch of ground in the north-east corner, where mushrooms grow.
+    ctx.fillStyle = '#3d6b38';
+    ctx.globalAlpha = 0.85;
+    ctx.beginPath();
+    ctx.ellipse(OLD_FOREST.x, OLD_FOREST.y, OLD_FOREST.rx, OLD_FOREST.ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
     // Pond.
     ctx.fillStyle = PALETTE.pond;
     ctx.beginPath();
@@ -274,6 +282,40 @@ export function createRenderer(canvas) {
         ctx.arc(r.x - 12 + i * 12, r.y - 4 + (i % 2) * 8, 4, 0, Math.PI * 2);
         ctx.fill();
       }
+    }
+  }
+
+  function drawMushroom(r) {
+    // A little cluster of mushrooms in the dark old forest.
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    ctx.beginPath();
+    ctx.ellipse(r.x, r.y + 8, 24, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    if (r.depleted) {
+      ctx.fillStyle = '#5d6b52';
+      ctx.beginPath();
+      ctx.arc(r.x - 8, r.y, 5, 0, Math.PI * 2);
+      ctx.arc(r.x + 8, r.y + 2, 5, 0, Math.PI * 2);
+      ctx.fill();
+      return;
+    }
+    const caps = [[-10, 0, 9], [2, -4, 11], [12, 2, 8]];
+    for (const [dx, dy, cr] of caps) {
+      ctx.fillStyle = '#efebe9';
+      ctx.fillRect(r.x + dx - 2, r.y + dy, 4, 8);
+      ctx.fillStyle = '#b07a45';
+      ctx.beginPath();
+      ctx.arc(r.x + dx, r.y + dy, cr, Math.PI, 0);
+      ctx.fill();
+      ctx.fillStyle = '#fff3e0';
+      ctx.beginPath(); ctx.arc(r.x + dx - 3, r.y + dy - cr * 0.4, 1.6, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(r.x + dx + 3, r.y + dy - cr * 0.6, 1.4, 0, Math.PI * 2); ctx.fill();
+    }
+    if (r.hits < r.maxHits) {
+      ctx.fillStyle = '#fff3e0';
+      ctx.font = 'bold 13px ' + FONT;
+      ctx.textAlign = 'center';
+      ctx.fillText(`${r.hits}/${r.maxHits}`, r.x, r.y - 24);
     }
   }
 
@@ -510,6 +552,107 @@ export function createRenderer(canvas) {
     ctx.fill();
   }
 
+  function drawShip(state) {
+    // The longship on the beach, growing as materials go into it.
+    const ship = state.longship;
+    const x = SHIP.x;
+    const y = SHIP.y;
+    const prog = (ship.wood / SHIP_COST.wood + ship.stone / SHIP_COST.stone + ship.cooked / SHIP_COST.cooked) / 3;
+    ctx.save();
+    ctx.translate(x, y);
+    // Shadow on the sand.
+    ctx.fillStyle = 'rgba(0,0,0,0.2)';
+    ctx.beginPath();
+    ctx.ellipse(0, 14, 92, 14, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Keel logs, always there.
+    ctx.fillStyle = '#6d4c41';
+    ctx.fillRect(-72, 2, 144, 8);
+    ctx.fillStyle = '#5d4037';
+    ctx.fillRect(-72, 8, 144, 4);
+    // Hull planks rise from the keel, with the curved prow and stern — the ship's
+    // frame is visible from the start, so the beach already reads as a shipyard.
+    ctx.fillStyle = '#8d6e63';
+    ctx.beginPath();
+    ctx.moveTo(-72, 2);
+    ctx.lineTo(-58, -16);
+    ctx.lineTo(58, -16);
+    ctx.lineTo(72, 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#5d4037';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(-66, -6); ctx.lineTo(66, -6); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-62, -12); ctx.lineTo(62, -12); ctx.stroke();
+    // Curved prow (dragon head) and stern.
+    ctx.fillStyle = '#6d4c41';
+    ctx.beginPath();
+    ctx.moveTo(-72, 2);
+    ctx.quadraticCurveTo(-92, -10, -84, -30);
+    ctx.quadraticCurveTo(-72, -18, -66, -8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(72, 2);
+    ctx.quadraticCurveTo(90, -8, 82, -24);
+    ctx.quadraticCurveTo(70, -14, 64, -6);
+    ctx.closePath();
+    ctx.fill();
+    if (prog >= 0.4) {
+      // Mast.
+      ctx.fillStyle = '#5d4037';
+      ctx.fillRect(-3, -78, 6, 64);
+      // Shield row along the hull.
+      for (let i = 0; i < 5; i += 1) {
+        const sx = -48 + i * 24;
+        ctx.fillStyle = ['#b71c1c', '#f9a825', '#1e88e5', '#43a047', '#e53935'][i];
+        ctx.beginPath(); ctx.arc(sx, -8, 7, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#b0bec5';
+        ctx.beginPath(); ctx.arc(sx, -8, 2, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    if (prog >= 0.66 && !ship.built) {
+      // Furled sail, rolled and waiting.
+      ctx.fillStyle = '#d7ccc8';
+      ctx.beginPath();
+      ctx.ellipse(0, -66, 30, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (ship.built) {
+      // Full red-and-white striped sail, catching the wind.
+      const billow = Math.sin(state.time * 1.2) * 4;
+      for (let i = 0; i < 6; i += 1) {
+        ctx.fillStyle = i % 2 === 0 ? '#b71c1c' : '#fafafa';
+        ctx.fillRect(-48 + i * 16, -74, 16, 56);
+      }
+      ctx.fillStyle = 'rgba(255,255,255,0.25)';
+      ctx.beginPath();
+      ctx.ellipse(billow, -46, 30, 26, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#5d4037';
+      ctx.fillRect(-3, -78, 6, 64);
+    }
+    ctx.restore();
+    // Progress label when the player is close.
+    const p = state.player;
+    if (Math.hypot(p.x - x, p.y - y) < 220) {
+      ctx.save();
+      ctx.font = 'bold 14px ' + FONT;
+      ctx.textAlign = 'center';
+      const label = ship.built
+        ? '⛵ Longship ready — sail home!'
+        : `⛵ Longship ${ship.wood}/${SHIP_COST.wood} 🪵  ${ship.stone}/${SHIP_COST.stone} 🪨  ${ship.cooked}/${SHIP_COST.cooked} 🍗`;
+      const w = ctx.measureText(label).width + 20;
+      ctx.fillStyle = 'rgba(12, 18, 32, 0.8)';
+      roundRect(x - w / 2, y - 108, w, 26, 13);
+      ctx.fill();
+      ctx.fillStyle = '#ffe082';
+      ctx.fillText(label, x, y - 90);
+      ctx.restore();
+      ctx.textAlign = 'left';
+    }
+  }
+
   function drawWolf(w, t) {
     const bob = Math.sin(t * 10 + w.phase) * 2;
     ctx.save();
@@ -560,6 +703,116 @@ export function createRenderer(canvas) {
     if (w.hp < w.maxHp) {
       ctx.fillStyle = '#e53935';
       ctx.fillRect(14, -34, 10 * w.hp, 4);
+    }
+    ctx.restore();
+  }
+
+  function drawSkeleton(w, t) {
+    // A rattling skeleton: white bones, glowing blue eyes, quick on its feet.
+    const bob = Math.sin(t * 12 + w.phase) * 2;
+    ctx.save();
+    ctx.translate(w.x, w.y + bob);
+    // Legs.
+    ctx.strokeStyle = '#eceff1';
+    ctx.lineWidth = 3;
+    for (const lx of [-6, 6]) {
+      ctx.beginPath();
+      ctx.moveTo(lx, 6);
+      ctx.lineTo(lx + Math.sin(t * 12 + w.phase + lx) * 4, 14);
+      ctx.stroke();
+    }
+    // Ribcage.
+    ctx.strokeStyle = '#f5f5f5';
+    ctx.lineWidth = 2.5;
+    for (let i = 0; i < 3; i += 1) {
+      ctx.beginPath();
+      ctx.moveTo(-9, -8 + i * 5);
+      ctx.lineTo(9, -8 + i * 5);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.moveTo(0, -12);
+    ctx.lineTo(0, 6);
+    ctx.stroke();
+    // Arms.
+    ctx.beginPath();
+    ctx.moveTo(-10, -10);
+    ctx.lineTo(-16, 0);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(10, -10);
+    ctx.lineTo(16, 0);
+    ctx.stroke();
+    // Skull.
+    ctx.fillStyle = '#fafafa';
+    ctx.beginPath();
+    ctx.arc(0, -18, 8, 0, Math.PI * 2);
+    ctx.fill();
+    // Glowing blue eyes.
+    ctx.fillStyle = '#4fc3f7';
+    ctx.beginPath(); ctx.arc(-3, -19, 2, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(3, -19, 2, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  function drawBoss(w, t) {
+    // The Draugr King: a huge crowned corpse-lord with a rusted greatsword.
+    const bob = Math.sin(t * 3 + w.phase) * 2;
+    ctx.save();
+    ctx.translate(w.x, w.y + bob);
+    // Greatsword planted in the left hand.
+    ctx.save();
+    ctx.rotate(-0.4 + Math.sin(t * 2 + w.phase) * 0.06);
+    ctx.fillStyle = '#4e342e';
+    ctx.fillRect(-38, -58, 7, 52);
+    ctx.fillStyle = '#90a4ae';
+    ctx.beginPath();
+    ctx.moveTo(-38, -58); ctx.lineTo(-34.5, -84); ctx.lineTo(-31, -58);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    // Legs.
+    ctx.strokeStyle = '#37474f';
+    ctx.lineWidth = 12;
+    for (const lx of [-16, 16]) {
+      ctx.beginPath();
+      ctx.moveTo(lx, 20);
+      ctx.lineTo(lx + Math.sin(t * 3 + w.phase + lx) * 4, 38);
+      ctx.stroke();
+    }
+    // Massive rotten body.
+    ctx.fillStyle = '#546e7a';
+    ctx.beginPath();
+    ctx.ellipse(0, -8, 34, 38, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#455a64';
+    ctx.beginPath();
+    ctx.ellipse(0, 4, 24, 26, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Arms.
+    ctx.strokeStyle = '#546e7a';
+    ctx.lineWidth = 13;
+    ctx.beginPath(); ctx.moveTo(-28, -20); ctx.lineTo(-42, 8); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(28, -20); ctx.lineTo(40, -12); ctx.stroke();
+    // Crowned head, glowing violet eyes.
+    ctx.fillStyle = '#546e7a';
+    ctx.beginPath(); ctx.arc(0, -50, 18, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffd54f';
+    for (let i = -1; i <= 1; i += 1) {
+      ctx.beginPath();
+      ctx.moveTo(i * 10 - 4, -62);
+      ctx.lineTo(i * 10, -74);
+      ctx.lineTo(i * 10 + 4, -62);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.fillStyle = '#b39ddb';
+    ctx.beginPath(); ctx.arc(-7, -52, 3.5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(7, -52, 3.5, 0, Math.PI * 2); ctx.fill();
+    // HP bar.
+    if (w.hp < w.maxHp) {
+      ctx.fillStyle = '#e53935';
+      ctx.fillRect(-24, -82, 48 * (w.hp / w.maxHp), 5);
     }
     ctx.restore();
   }
@@ -626,8 +879,10 @@ export function createRenderer(canvas) {
     ctx.quadraticCurveTo(14, -34, 8, -26);
     ctx.closePath();
     ctx.fill();
-    // Weapon: a spear once crafted, else the axe.
+    // Weapon: a spear once crafted, else the axe. Level 3 spears burn ember-orange.
     const spear = state.items.spear;
+    const spearLv = state.items.spearLevel || 0;
+    const spearTip = spearLv >= 3 ? '#ff8f00' : '#b0bec5';
     if (p.swing > 0) {
       ctx.save();
       ctx.rotate(p.face);
@@ -645,7 +900,15 @@ export function createRenderer(canvas) {
       if (spear) {
         ctx.fillStyle = '#8d6e63';
         ctx.fillRect(0, -2, 44, 4);
-        ctx.fillStyle = '#b0bec5';
+        if (spearLv >= 3) {
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = 0.5;
+          ctx.fillStyle = '#ff8f00';
+          ctx.beginPath(); ctx.arc(49, 0, 10, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        }
+        ctx.fillStyle = spearTip;
         ctx.beginPath();
         ctx.moveTo(44, -5); ctx.lineTo(54, 0); ctx.lineTo(44, 5);
         ctx.closePath();
@@ -661,7 +924,7 @@ export function createRenderer(canvas) {
       ctx.rotate(p.face + 0.55);
       ctx.fillStyle = '#8d6e63';
       ctx.fillRect(-4, -2, 44, 4);
-      ctx.fillStyle = '#b0bec5';
+      ctx.fillStyle = spearTip;
       ctx.beginPath();
       ctx.moveTo(40, -5); ctx.lineTo(50, 0); ctx.lineTo(40, 5);
       ctx.closePath();
@@ -746,14 +1009,16 @@ export function createRenderer(canvas) {
     // Quest tracker — what to do next.
     const fire = state.campfire.built;
     const shelter = state.shelter.built;
+    const ship = state.longship;
     const steps = [
       { text: 'Gather 3 wood + 2 stone', done: fire || (state.inv.wood >= 3 && state.inv.stone >= 2) },
       { text: 'Build a campfire — press B', done: fire },
       { text: 'Build a shelter — press B', done: shelter },
+      { text: ship.built ? 'Longship built — sail home!' : `Longship ${ship.wood}/${SHIP_COST.wood} wood • ${ship.stone}/${SHIP_COST.stone} stone • ${ship.cooked}/${SHIP_COST.cooked} cooked`, done: ship.built },
       { text: `Survive night ${state.day} — see the dawn`, done: false },
     ];
     ctx.fillStyle = PALETTE.panel;
-    roundRect(14, 96, 260, 112, 12);
+    roundRect(14, 96, 260, 54 + (steps.length - 1) * 20, 12);
     ctx.fill();
     ctx.strokeStyle = PALETTE.panelEdge;
     ctx.stroke();
@@ -799,6 +1064,28 @@ export function createRenderer(canvas) {
     roundRect(cx + 16, 44, (clockW - 32) * state.dayT, 8, 4);
     ctx.fill();
     ctx.textAlign = 'left';
+    // Boss HP bar, under the day clock.
+    const boss = state.wolves.find((w) => w.boss);
+    if (boss) {
+      const bw = 420;
+      const bx = FIELD.width / 2 - bw / 2;
+      ctx.fillStyle = PALETTE.panel;
+      roundRect(bx, 72, bw, 38, 12);
+      ctx.fill();
+      ctx.strokeStyle = PALETTE.panelEdge;
+      ctx.stroke();
+      ctx.fillStyle = '#b39ddb';
+      ctx.font = 'bold 13px ' + FONT;
+      ctx.textAlign = 'center';
+      ctx.fillText('👑 DRAUGR KING', FIELD.width / 2, 87);
+      ctx.fillStyle = PALETTE.barBack;
+      roundRect(bx + 14, 94, bw - 28, 8, 4);
+      ctx.fill();
+      ctx.fillStyle = '#7e57c2';
+      roundRect(bx + 14, 94, (bw - 28) * (boss.hp / boss.maxHp), 8, 4);
+      ctx.fill();
+      ctx.textAlign = 'left';
+    }
     // Top-right score.
     ctx.fillStyle = PALETTE.panel;
     roundRect(FIELD.width - 234, 12, 220, 68, 12);
@@ -816,14 +1103,15 @@ export function createRenderer(canvas) {
     ctx.font = '13px ' + FONT;
     ctx.fillText(`NIGHTS ${state.daysSurvived}`, FIELD.width - 28, 66);
     ctx.textAlign = 'left';
-    // Bottom-left inventory: resources (raw + cooked meat), then crafted gear (lit when owned).
+    // Bottom-left inventory: resources (raw + cooked meat, mushrooms), then crafted gear (lit when owned).
     const inv = state.inv;
-    const resText = `🪵 ${inv.wood}   🪨 ${inv.stone}   🫐 ${inv.berries}   🍖 ${inv.meat}   🍗 ${inv.cooked}`;
+    const resText = `🪵 ${inv.wood}   🪨 ${inv.stone}   🫐 ${inv.berries}   🍄 ${inv.mushrooms}   🍖 ${inv.meat}   🍗 ${inv.cooked}`;
     ctx.font = 'bold 16px ' + FONT;
     const resW = ctx.measureText(resText).width;
+    const spearLabel = '🗡 Spear' + (state.items.spearLevel === 2 ? ' II' : state.items.spearLevel === 3 ? ' III' : '');
     const gear = [
       { label: '🔥 Torch', on: state.torch.lit },
-      { label: '🗡 Spear', on: state.items.spear },
+      { label: spearLabel, on: state.items.spear },
       { label: '🛡 Shield', on: state.items.shield },
     ];
     const gearW = gear.reduce((w, g) => w + ctx.measureText(`   ${g.label}`).width, 0);
@@ -898,15 +1186,19 @@ export function createRenderer(canvas) {
     }
     // Night danger banner.
     if (state.night > 0.5 && state.wolves.length > 0) {
+      const bossN = state.wolves.filter((w) => w.boss).length;
       const trolls = state.wolves.filter((w) => w.troll).length;
-      const wolves = state.wolves.length - trolls;
+      const skels = state.wolves.filter((w) => w.skeleton).length;
+      const wolves = state.wolves.length - trolls - skels - bossN;
+      const parts = [];
+      if (wolves > 0) parts.push(`🐺 ${wolves} WOLF${wolves === 1 ? '' : 'ES'}`);
+      if (skels > 0) parts.push(`💀 ${skels} SKELETON${skels === 1 ? '' : 'S'}`);
+      if (trolls > 0) parts.push('👹 TROLL!');
+      if (bossN > 0) parts.push('👑 DRAUGR KING!');
       ctx.fillStyle = '#ff5252';
       ctx.font = 'bold 15px ' + FONT;
       ctx.textAlign = 'right';
-      let line = '';
-      if (wolves > 0) line = `🐺 ${wolves} WOLF${wolves === 1 ? '' : 'ES'} NEARBY — SPACE TO ATTACK`;
-      if (trolls > 0) line = line ? `${line}  •  👹 TROLL!` : '👹 A TROLL WALKS AMONG THEM — SPACE TO ATTACK';
-      ctx.fillText(line, FIELD.width - 16, 92);
+      ctx.fillText(`${parts.join('  •  ')} — SPACE TO ATTACK`, FIELD.width - 16, 92);
       ctx.textAlign = 'left';
     }
   }
@@ -922,6 +1214,13 @@ export function createRenderer(canvas) {
         ? 'Press B — build shelter (5 wood, 3 stone)'
         : 'Campfire lit — shelter needs 5 wood + 3 stone';
       return 'Home sweet home — rest here to heal';
+    }
+    // The longship on the beach.
+    const dShip = Math.hypot(p.x - SHIP.x, p.y - SHIP.y);
+    if (dShip < SHIP_RADIUS + 30) {
+      if (state.longship.built) return 'The longship is ready — sail home, viking!';
+      if (state.inv.wood > 0 || state.inv.stone > 0 || state.inv.cooked > 0) return 'Building the longship — your materials go straight into the hull';
+      return `The longship needs ${SHIP_COST.wood - state.longship.wood} wood, ${SHIP_COST.stone - state.longship.stone} stone, ${SHIP_COST.cooked - state.longship.cooked} cooked meat`;
     }
     if (state.gatherTarget) {
       const kind = state.gatherTarget.kind;
@@ -940,7 +1239,7 @@ export function createRenderer(canvas) {
       if (d < bestD) { bestD = d; best = r; }
     }
     if (best && bestD < 130) {
-      return best.kind === 'tree' ? 'Hold E — chop this tree' : best.kind === 'rock' ? 'Hold E — mine this rock' : 'Hold E — pick berries';
+      return best.kind === 'tree' ? 'Hold E — chop this tree' : best.kind === 'rock' ? 'Hold E — mine this rock' : best.kind === 'mushroom' ? 'Hold E — pick mushrooms' : 'Hold E — pick berries';
     }
     if (state.night > 0.25 && !state.campfire.built && !state.torch.lit && state.inv.wood >= 2) return 'Press T — light a torch (2 wood)';
     if (state.torch.lit && state.night > 0.5 && !state.campfire.built) return 'Torch lit — wolves keep their distance. Build a fire when you can.';
@@ -954,10 +1253,11 @@ export function createRenderer(canvas) {
     drawIsland(state);
     // Entities sorted by y so nearer things draw over farther ones.
     const items = [];
-    for (const r of state.resources) items.push({ y: r.y, draw: () => (r.kind === 'tree' ? drawTree(r, state.time) : r.kind === 'rock' ? drawRock(r) : drawBush(r)) });
+    for (const r of state.resources) items.push({ y: r.y, draw: () => (r.kind === 'tree' ? drawTree(r, state.time) : r.kind === 'rock' ? drawRock(r) : r.kind === 'mushroom' ? drawMushroom(r) : drawBush(r)) });
     for (const rs of RUNESTONES) items.push({ y: rs.y, draw: () => drawRunestone(rs, state.time) });
     items.push({ y: SITE.y, draw: () => { drawShelter(state); drawCampfire(state); } });
-    for (const w of state.wolves) items.push({ y: w.y, draw: () => (w.troll ? drawTroll(w, state.time) : drawWolf(w, state.time)) });
+    items.push({ y: SHIP.y, draw: () => drawShip(state) });
+    for (const w of state.wolves) items.push({ y: w.y, draw: () => (w.boss ? drawBoss(w, state.time) : w.troll ? drawTroll(w, state.time) : w.skeleton ? drawSkeleton(w, state.time) : drawWolf(w, state.time)) });
     items.push({ y: state.player.y, draw: () => drawPlayer(state) });
     items.sort((a, b) => a.y - b.y);
     for (const it of items) it.draw();
@@ -1098,11 +1398,11 @@ export function createRenderer(canvas) {
       drawWorld(state);
       overlay('EMBER ISLE', [
         'Survive the island. Gather by day, keep the fire lit by night.',
-        'Goal: build a campfire before dark — then a shelter — then see the dawn.',
-        'Chop wood • mine stone • pick berries • build a campfire & shelter',
+        'Goal: build a campfire, then a longship — and sail home.',
+        'Chop wood • mine stone • pick berries & mushrooms • build a campfire & shelter',
         'Wolves hunt after dark — your spear, shield, torch and fire are your friends.',
         'Huginn the raven watches from above — heed his counsel.',
-        'From the third night, something large moves in the dark…',
+        'Skeletons hunt from the second night. The Draugr King rises on the fifth…',
         '',
         'Move: WASD / arrows    Gather: hold E    Build: B    Eat: Q / F',
         'Attack: SPACE or click    Torch: T (2 wood)    Pause: P    Mute: M',
@@ -1129,6 +1429,16 @@ export function createRenderer(canvas) {
         'Press SPACE or click to try again',
         best > 0 ? `Best score: ${best}` : '',
       ], '#ff8a80');
+    }
+    if (screen === SCREEN_WIN) {
+      overlay('YOU ESCAPED EMBER ISLE', [
+        'You sailed home on the longship — the bards will sing of you.',
+        `Score ${state.score}  •  Gathered ${state.gathered}  •  Built ${state.builtCount}  •  Wolves beaten ${state.wolvesDown}  •  Trolls beaten ${state.trollsDown}  •  Bosses beaten ${state.bossesDown}`,
+        `You survived ${state.daysSurvived} night${state.daysSurvived === 1 ? '' : 's'} on Ember Isle.`,
+        '',
+        'Press SPACE or click to sail again',
+        best > 0 ? `Best score: ${best}` : '',
+      ], '#ffd54f');
     }
   }
 

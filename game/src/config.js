@@ -20,11 +20,14 @@ export const PLAYER = {
   swingTime: 0.25,
 };
 
-export const GATHER_TIME = 0.7; // seconds of holding E per item gathered
+export const GATHER_TIME = 0.55; // seconds of holding E per item gathered
 export const GATHER_RANGE = 58;
 
 export const CAMPFIRE_COST = { wood: 3, stone: 2 };
 export const SHELTER_COST = { wood: 5, stone: 3 };
+export const TORCH_COST = { wood: 2 };
+/** Wolves will not step inside this radius of a lit torch (carried by the player). */
+export const TORCH_LIGHT = 130;
 /** The stone-ringed spot where the campfire (and then the shelter) is built. */
 export const SITE = { x: 640, y: 372 };
 
@@ -40,11 +43,13 @@ export const WOLF = {
   fireKeepOut: 190,
 };
 
+export const WOLF_ALPHA = { speed: 175, hp: 3, bite: 12, radius: 17 };
+
 /** Hunger drains this fast per second (night is hungrier, a campfire is kinder). */
 export const HUNGER = { day: 0.9, night: 1.25, nearFire: 0.45, starvingHp: 2 };
 export const REGEN = { nearFire: 1.5, nearShelter: 1.0 };
 
-export const SCORE = { gather: 5, build: 25, wolf: 15, dawn: 100 };
+export const SCORE = { gather: 5, build: 25, wolf: 15, alphaWolf: 25, torch: 10, dawn: 100 };
 
 export const PALETTE = {
   skyDay: ['#7ec8f7', '#bfe8ff'],
@@ -70,6 +75,7 @@ export const PALETTE = {
   fireCore: '#ffd54f',
   fireMid: '#ff8f00',
   fireOuter: '#e64a19',
+  torchGlow: '#ffb74d',
   shelter: '#a1887f',
   shelterRoof: '#6d4c41',
   panel: 'rgba(12, 18, 32, 0.72)',

@@ -8,6 +8,7 @@ export const ACTION_ATTACK = 8;
 export const ACTION_EAT_BERRY = 16;
 export const ACTION_EAT_MEAT = 32;
 export const ACTION_MUTE = 64;
+export const ACTION_TORCH = 128;
 
 const LEFT = new Set(['ArrowLeft', 'KeyA']);
 const RIGHT = new Set(['ArrowRight', 'KeyD']);
@@ -41,6 +42,8 @@ export function createInput(target) {
       if (!event.repeat) actions |= ACTION_EAT_BERRY;
     } else if (event.code === 'KeyF') {
       if (!event.repeat) actions |= ACTION_EAT_MEAT;
+    } else if (event.code === 'KeyT') {
+      if (!event.repeat) actions |= ACTION_TORCH;
     } else if (event.code === 'KeyM') {
       if (!event.repeat) actions |= ACTION_MUTE;
     } else return;

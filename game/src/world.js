@@ -15,7 +15,10 @@ import {
   SCORE,
   SHELTER_COST,
   SITE,
+  TORCH_COST,
+  TORCH_LIGHT,
   WOLF,
+  WOLF_ALPHA,
 } from './config.js';
 
 export const EVENT_HIT = 1;
@@ -25,6 +28,7 @@ export const EVENT_NIGHT = 8;
 export const EVENT_DAWN = 16;
 export const EVENT_GATHER = 32;
 export const EVENT_WOLF_DOWN = 64;
+export const EVENT_TORCH = 128;
 
 const KIND_YIELD = { tree: 'wood', rock: 'stone', bush: 'berries' };
 const KIND_HITS = { tree: 3, rock: 2, bush: 2 };
@@ -39,12 +43,17 @@ export function createWorld(random) {
     day: 1,
     dayT: 0.22, // start late morning so the first day is generous
     night: 0,
-    player: { x: 640, y: 520, face: -Math.PI / 2, hp: 100, hunger: 100, swing: 0, attackCd: 0, invuln: 0 },
+    player: { x: 640, y: 520, face: -Math.PI / 2, hp: 100, hunger: 100, swing: 0, attackCd: 0, invuln: 0, walkPhase: 0, moving: false },
     inv: { wood: 0, stone: 0, berries: 0, meat: 0 },
     resources: [],
     decor: [],
     campfire: { built: false },
     shelter: { built: false },
+    torch: { lit: false },
+    floaters: [],
+    particles: [],
+    flash: 0,
+    bannerT: 6,
     wolves: [],
     spawnTimer: 4,
     score: 0,
@@ -82,12 +91,17 @@ export function createWorld(random) {
     state.day = 1;
     state.dayT = 0.22;
     state.night = 0;
-    state.player = { x: 640, y: 520, face: -Math.PI / 2, hp: 100, hunger: 100, swing: 0, attackCd: 0, invuln: 0 };
+    state.player = { x: 640, y: 520, face: -Math.PI / 2, hp: 100, hunger: 100, swing: 0, attackCd: 0, invuln: 0, walkPhase: 0, moving: false };
     state.inv = { wood: 0, stone: 0, berries: 0, meat: 0 };
     state.resources = [];
     state.decor = [];
     state.campfire = { built: false };
     state.shelter = { built: false };
+    state.torch = { lit: false };
+    state.floaters = [];
+    state.particles = [];
+    state.flash = 0;
+    state.bannerT = 6;
     state.wolves = [];
     state.spawnTimer = 4;
     state.score = 0;
@@ -117,6 +131,34 @@ export function createWorld(random) {
   function say(text, seconds = 3) {
     state.message = text;
     state.messageT = seconds;
+  }
+
+  function addFloater(x, y, text) {
+    state.floaters.push({ x, y, text, t: 0, life: 1.2 });
+    if (state.floaters.length > 24) state.floaters.shift();
+  }
+
+  function burst(x, y, color, n, speed) {
+    for (let i = 0; i < n; i += 1) {
+      const a = random() * Math.PI * 2;
+      const v = speed * (0.4 + random() * 0.8);
+      state.particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 30, t: 0, life: 0.5 + random() * 0.3, color, r: 2 + random() * 2 });
+    }
+    if (state.particles.length > 160) state.particles.splice(0, state.particles.length - 160);
+  }
+
+  function tryCraftTorch(auto) {
+    if (state.torch.lit) return 0;
+    if (state.inv.wood < TORCH_COST.wood) {
+      if (!auto) say('Torch needs 2 wood.');
+      return 0;
+    }
+    state.inv.wood -= TORCH_COST.wood;
+    state.torch.lit = true;
+    state.score += SCORE.torch;
+    addFloater(state.player.x, state.player.y - 44, '+10  Torch lit!');
+    say(auto ? 'Night falls — your torch lights! Wolves keep away.' : 'Torch lit! Its light keeps wolves away.');
+    return EVENT_TORCH;
   }
 
   function nightFactor(dayT) {
@@ -152,6 +194,8 @@ export function createWorld(random) {
       state.campfire.built = true;
       state.builtCount += 1;
       state.score += SCORE.build;
+      addFloater(SITE.x, SITE.y - 52, '+25 Built!');
+      burst(SITE.x, SITE.y - 10, '#ffd54f', 10, 80);
       say('Campfire built! Its light keeps the wolves away.');
       return EVENT_BUILD;
     }
@@ -162,6 +206,8 @@ export function createWorld(random) {
       state.shelter.built = true;
       state.builtCount += 1;
       state.score += SCORE.build;
+      addFloater(SITE.x, SITE.y - 52, '+25 Built!');
+      burst(SITE.x, SITE.y - 10, '#ffd54f', 10, 80);
       say('Shelter built! Rest near it to recover health.');
       return EVENT_BUILD;
     }
@@ -211,15 +257,25 @@ export function createWorld(random) {
       if (diff > Math.PI) diff = Math.PI * 2 - diff;
       if (diff > 1.9) continue;
       w.hp -= 1;
+      burst(w.x, w.y, '#b0bec5', 5, 60);
       const kb = 90;
       w.x += Math.cos(ang) * kb * 0.12;
       w.y += Math.sin(ang) * kb * 0.12;
       if (w.hp <= 0) {
         w.dead = true;
         state.wolvesDown += 1;
-        state.score += SCORE.wolf;
-        state.inv.meat += 1;
-        say('Wolf down! +1 meat.');
+        if (w.alpha) {
+          state.score += SCORE.alphaWolf;
+          state.inv.meat += 2;
+          say('Alpha wolf down! +2 meat.');
+          addFloater(w.x, w.y - 30, '+25 Alpha wolf!');
+        } else {
+          state.score += SCORE.wolf;
+          state.inv.meat += 1;
+          say('Wolf down! +1 meat.');
+          addFloater(w.x, w.y - 30, '+15 Wolf down!');
+        }
+        burst(w.x, w.y, '#8d6e63', 10, 90);
         events |= EVENT_WOLF_DOWN;
       }
     }
@@ -238,7 +294,8 @@ export function createWorld(random) {
       if (side === 2) { x = 60; y = 60 + random() * (FIELD.height - 120); }
       if (side === 3) { x = FIELD.width - 60; y = 60 + random() * (FIELD.height - 120); }
       if (dist(x, y, state.player.x, state.player.y) < 380) continue;
-      state.wolves.push({ x, y, hp: WOLF.hp, biteCd: 0, fleeing: false, phase: random() * Math.PI * 2 });
+      const alpha = state.day >= 2 && random() < 0.3;
+      state.wolves.push({ x, y, hp: alpha ? WOLF_ALPHA.hp : WOLF.hp, biteCd: 0, fleeing: false, phase: random() * Math.PI * 2, alpha, speed: alpha ? WOLF_ALPHA.speed : WOLF.speed, bite: alpha ? WOLF_ALPHA.bite : WOLF.biteDamage, radius: alpha ? WOLF_ALPHA.radius : WOLF.radius });
       return;
     }
   }
@@ -246,6 +303,12 @@ export function createWorld(random) {
   function step(dt, input, mode) {
     state.time += dt;
     if (state.messageT > 0) state.messageT -= dt;
+    for (const f of state.floaters) f.t += dt;
+    state.floaters = state.floaters.filter((f) => f.t < f.life);
+    for (const pt of state.particles) { pt.t += dt; pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.vy += 60 * dt; }
+    state.particles = state.particles.filter((pt) => pt.t < pt.life);
+    if (state.flash > 0) state.flash -= dt;
+    if (state.bannerT > 0) state.bannerT -= dt;
     if (mode === 'title') {
       // A calm island behind the title screen: late morning, nothing drains, nothing hunts.
       state.dayT = 0.3;
@@ -280,6 +343,7 @@ export function createWorld(random) {
     if (state.night > 0.6 && !state.wasNight) {
       say('Night falls — stay near your campfire!');
       events |= EVENT_NIGHT;
+      if (!state.campfire.built) events |= tryCraftTorch(true);
     }
     state.wasNight = state.night > 0.6;
     void prevT;
@@ -292,6 +356,10 @@ export function createWorld(random) {
       p.x = Math.min(FIELD.width - 30, Math.max(30, p.x + nx * PLAYER.speed * dt));
       p.y = Math.min(FIELD.height - 30, Math.max(70, p.y + ny * PLAYER.speed * dt));
       p.face = Math.atan2(ny, nx);
+      p.moving = true;
+      p.walkPhase += dt * 11;
+    } else {
+      p.moving = false;
     }
     if (p.swing > 0) p.swing -= dt;
     if (p.attackCd > 0) p.attackCd -= dt;
@@ -308,6 +376,8 @@ export function createWorld(random) {
         state.inv[KIND_YIELD[kind]] += 1;
         state.gathered += 1;
         state.score += SCORE.gather;
+        addFloater(near.r.x, near.r.y - 30, `+1 ${kind === 'tree' ? 'Wood' : kind === 'rock' ? 'Stone' : 'Berries'}`);
+        burst(near.r.x, near.r.y - 10, kind === 'tree' ? '#43a047' : kind === 'rock' ? '#9aa0a6' : '#e53935', 6, 70);
         near.r.hits -= 1;
         events |= EVENT_GATHER;
         if (near.r.hits <= 0) {
@@ -329,6 +399,7 @@ export function createWorld(random) {
 
     // --- build / eat / attack (edge-triggered inputs) ---
     if (input.build) events |= tryBuild();
+    if (input.torch) events |= tryCraftTorch(false);
     if (input.eatBerry) tryEat('berries');
     if (input.eatMeat) tryEat('meat');
     if (input.attack) events |= tryAttack();
@@ -359,12 +430,20 @@ export function createWorld(random) {
     for (const w of state.wolves) {
       if (w.biteCd > 0) w.biteCd -= dt;
       const dFire = state.campfire.built ? dist(w.x, w.y, SITE.x, SITE.y) : Infinity;
+      const dTorch = state.torch.lit ? dist(w.x, w.y, p.x, p.y) : Infinity;
       const dPlayer = dist(w.x, w.y, p.x, p.y);
       let dirX = 0;
       let dirY = 0;
       if (w.fleeing) {
         dirX = w.x - p.x;
         dirY = w.y - p.y;
+      } else if (state.torch.lit && dTorch < TORCH_LIGHT + 40 && dPlayer > 55) {
+        // Circle the torchlight, never stepping into it.
+        dirX = w.x - p.x;
+        dirY = w.y - p.y;
+        const tang = Math.atan2(dirY, dirX) + Math.PI / 2;
+        dirX = Math.cos(tang);
+        dirY = Math.sin(tang);
       } else if (state.campfire.built && dFire < WOLF.fireKeepOut && dPlayer > 60) {
         // Circle the firelight, never stepping into it.
         dirX = w.x - SITE.x;
@@ -377,7 +456,7 @@ export function createWorld(random) {
         dirY = p.y - w.y;
       }
       const dLen = Math.hypot(dirX, dirY) || 1;
-      const speed = w.fleeing ? WOLF.fleeSpeed : WOLF.speed;
+      const speed = w.fleeing ? WOLF.fleeSpeed : (w.speed ?? WOLF.speed);
       w.x += (dirX / dLen) * speed * dt;
       w.y += (dirY / dLen) * speed * dt;
       if (!w.fleeing) {
@@ -385,9 +464,11 @@ export function createWorld(random) {
         w.y = Math.min(FIELD.height - 20, Math.max(50, w.y));
       }
       if (!w.fleeing && dPlayer < WOLF.biteRange && w.biteCd <= 0 && p.invuln <= 0) {
-        p.hp -= WOLF.biteDamage;
+        p.hp -= w.bite ?? WOLF.biteDamage;
         p.invuln = 0.6;
         w.biteCd = WOLF.biteCooldown;
+        state.flash = 0.25;
+        burst(p.x, p.y, '#e53935', 8, 80);
         events |= EVENT_HIT;
         say('A wolf bit you! Fight it off or run to the fire.');
         if (p.hp <= 0) {

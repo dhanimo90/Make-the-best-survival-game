@@ -24,7 +24,7 @@ function dist(ax, ay, bx, by) {
 function autopilot(state) {
   const p = state.player;
   const inv = state.inv;
-  const input = { mx: 0, my: 0, gather: false, build: false, attack: false, eatBerry: false, eatMeat: false };
+  const input = { mx: 0, my: 0, gather: false, build: false, attack: false, eatBerry: false, eatMeat: false, torch: false };
 
   // 1. A wolf in axe range: swing at it.
   let wolf = null;
@@ -37,8 +37,13 @@ function autopilot(state) {
     input.attack = true;
     return input;
   }
+  // 1b. Dusk approaching and no fire yet: light a torch if we can afford it.
+  if (!state.torch.lit && state.inv.wood >= 2 && state.dayT > 0.42 && !state.campfire.built) {
+    input.torch = true;
+    return input;
+  }
   // 2. A wolf closing in while we are weak: run for the fire.
-  if (wolf && wolfD < 110 && p.hp < 35 && state.campfire.built) {
+  if (wolf && wolfD < 110 && p.hp < 35 && state.campfire.built && !state.torch.lit) {
     const dx = SITE.x - p.x;
     const dy = SITE.y - p.y;
     const len = Math.hypot(dx, dy) || 1;
@@ -61,6 +66,8 @@ function autopilot(state) {
     }
     return input;
   }
+  // 4b. Night with a torch but no fire: hold still — wolves circle outside the torchlight.
+  if (state.night > 0.5 && !state.campfire.built && state.torch.lit) return input;
   // 5. Can build: walk to the site and build.
   const dSite = dist(p.x, p.y, SITE.x, SITE.y);
   if (!state.campfire.built && inv.wood >= 3 && inv.stone >= 2) {
@@ -105,7 +112,7 @@ function autopilot(state) {
     }
   }
   if (target) {
-    if (targetD < 46) {
+    if (targetD < 52) {
       input.gather = true;
     } else {
       const dx = target.x - p.x;

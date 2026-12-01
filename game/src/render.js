@@ -453,23 +453,20 @@ export function createRenderer(canvas) {
     const fOuter = 1 + Math.sin(t * 7.1) * 0.10 + Math.sin(t * 13.7) * 0.06;
     const fMid = 1 + Math.sin(t * 9.3 + 1.7) * 0.12 + Math.sin(t * 19.1) * 0.07;
     const fCore = 1 + Math.sin(t * 11.7 + 3.1) * 0.15 + Math.sin(t * 23.9) * 0.08;
-    // Pulsing pool of light on the ground around the fire.
+    // Pulsing pool of light on the ground around the fire — a soft radial
+    // gradient only. (A solid ellipse fill here used to read as a flat
+    // yellow oval with a hard edge once the night darkness landed on it.)
     const poolR = 150 + Math.sin(t * 5.3) * 10 + Math.sin(t * 11.1) * 5;
-    const poolA = night > 0.05 ? 0.38 + 0.12 * night : 0.10;
+    const poolA = night > 0.05 ? 0.30 - 0.12 * night : 0.10;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     let g = ctx.createRadialGradient(SITE.x, SITE.y, 8, SITE.x, SITE.y, poolR);
     g.addColorStop(0, `rgba(255, 190, 80, ${poolA})`);
-    g.addColorStop(0.55, `rgba(255, 150, 50, ${poolA * 0.55})`);
+    g.addColorStop(0.3, `rgba(255, 168, 60, ${poolA * 0.6})`);
+    g.addColorStop(0.6, `rgba(255, 150, 50, ${poolA * 0.25})`);
     g.addColorStop(1, 'rgba(255, 140, 40, 0)');
     ctx.fillStyle = g;
     ctx.fillRect(SITE.x - poolR, SITE.y - poolR, poolR * 2, poolR * 2);
-    // Soft elliptical glow where the light spills along the ground.
-    ctx.globalAlpha = 0.18 + 0.30 * night;
-    ctx.fillStyle = '#ff9a2e';
-    ctx.beginPath();
-    ctx.ellipse(SITE.x, SITE.y + 8, poolR * 0.85, poolR * 0.42, 0, 0, Math.PI * 2);
-    ctx.fill();
     ctx.restore();
     // Light rays: slowly rotating translucent cones rising from the fire (night only).
     if (night > 0.1) {
@@ -480,7 +477,7 @@ export function createRenderer(canvas) {
         const spread = 0.16 + 0.05 * Math.sin(t * 2.2 + i * 2.4);
         const rayLen = 150 + 26 * Math.sin(t * 1.7 + i * 1.9);
         const grad = ctx.createRadialGradient(SITE.x, SITE.y, 10, SITE.x, SITE.y, rayLen);
-        grad.addColorStop(0, `rgba(255, 180, 70, ${0.10 * night})`);
+        grad.addColorStop(0, `rgba(255, 180, 70, ${0.05 * night})`);
         grad.addColorStop(1, 'rgba(255, 180, 70, 0)');
         ctx.fillStyle = grad;
         ctx.beginPath();
@@ -1349,10 +1346,21 @@ export function createRenderer(canvas) {
       }
     }
     // Night darkness, with warm light spilling from the fire and torch.
-    // Full night is near-black dark green — the fire pool is the one bright
-    // thing on the island, like a lamp in the dark.
+    // The darkness is RADIAL, not uniform: weak at the light, so the grass,
+    // the fire and the player stay crisp and warmly lit where they stand,
+    // and strong toward the edges, so the world falls to near-black.
+    // (A uniform overlay crushed everything to black and the additive pool
+    // could only paint flat amber fog on top of it — that was the "tidak
+    // sama" the last shot got.)
     if (state.night > 0.02) {
-      ctx.fillStyle = `rgba(3, 10, 7, ${0.80 * state.night})`;
+      const lx = state.campfire.built ? SITE.x : state.torch.lit ? state.player.x : FIELD.width / 2;
+      const ly = state.campfire.built ? SITE.y : state.torch.lit ? state.player.y : FIELD.height / 2;
+      const dark = ctx.createRadialGradient(lx, ly, 60, lx, ly, 640);
+      dark.addColorStop(0, `rgba(3, 10, 7, ${0.30 * state.night})`);
+      dark.addColorStop(0.35, `rgba(3, 10, 7, ${0.62 * state.night})`);
+      dark.addColorStop(0.7, `rgba(3, 10, 7, ${0.82 * state.night})`);
+      dark.addColorStop(1, `rgba(3, 10, 7, ${0.92 * state.night})`);
+      ctx.fillStyle = dark;
       ctx.fillRect(0, 0, FIELD.width, FIELD.height);
       // One additive pass: the fire's warm pool, the torch's smaller pool, and
       // the faint glow of enemies' eyes in the dark.
@@ -1360,23 +1368,28 @@ export function createRenderer(canvas) {
       ctx.globalCompositeOperation = 'lighter';
       if (state.campfire.built) {
         const pulse = 1 + Math.sin(state.time * 5.3) * 0.06 + Math.sin(state.time * 11.1) * 0.03;
-        const poolR = 340 * pulse;
+        const poolR = 380 * pulse;
         const g = ctx.createRadialGradient(SITE.x, SITE.y, 20, SITE.x, SITE.y, poolR);
-        g.addColorStop(0, `rgba(255, 214, 106, ${0.45 * state.night})`);
-        g.addColorStop(0.5, `rgba(255, 160, 60, ${0.18 * state.night})`);
-        g.addColorStop(0.8, `rgba(255, 120, 40, ${0.05 * state.night})`);
-        g.addColorStop(1, 'rgba(255, 120, 40, 0)');
+        // Warm amber, smooth Gaussian-like falloff, no plateau, no edge.
+        // Kept modest: the radial darkness above does the shaping now.
+        g.addColorStop(0, `rgba(255, 176, 64, ${0.26 * state.night})`);
+        g.addColorStop(0.25, `rgba(255, 164, 52, ${0.22 * state.night})`);
+        g.addColorStop(0.5, `rgba(255, 148, 44, ${0.14 * state.night})`);
+        g.addColorStop(0.75, `rgba(255, 128, 36, ${0.06 * state.night})`);
+        g.addColorStop(0.9, `rgba(255, 118, 32, ${0.02 * state.night})`);
+        g.addColorStop(1, 'rgba(255, 118, 32, 0)');
         ctx.fillStyle = g;
         ctx.fillRect(SITE.x - poolR, SITE.y - poolR, poolR * 2, poolR * 2);
       }
       if (state.torch.lit) {
         const p = state.player;
         const tp = 1 + Math.sin(state.time * 9.7) * 0.07;
-        const torchR = 230 * tp;
+        const torchR = 210 * tp;
         const g2 = ctx.createRadialGradient(p.x, p.y, 10, p.x, p.y, torchR);
-        g2.addColorStop(0, `rgba(255, 205, 100, ${0.55 * state.night})`);
-        g2.addColorStop(0.55, `rgba(255, 160, 50, ${0.25 * state.night})`);
-        g2.addColorStop(1, 'rgba(255, 160, 50, 0)');
+        g2.addColorStop(0, `rgba(255, 178, 66, ${0.26 * state.night})`);
+        g2.addColorStop(0.3, `rgba(255, 160, 52, ${0.14 * state.night})`);
+        g2.addColorStop(0.6, `rgba(255, 142, 44, ${0.05 * state.night})`);
+        g2.addColorStop(1, 'rgba(255, 142, 44, 0)');
         ctx.fillStyle = g2;
         ctx.fillRect(p.x - torchR, p.y - torchR, torchR * 2, torchR * 2);
       }

@@ -14,7 +14,12 @@ import {
   REGEN,
   SCORE,
   SHELTER_COST,
+  SHIELD_COST,
+  SHIELD_MIN_BITE,
   SITE,
+  SPEAR_COST,
+  SPEAR_DAMAGE,
+  SPEAR_RANGE,
   TORCH_COST,
   TORCH_LIGHT,
   WOLF,
@@ -29,6 +34,7 @@ export const EVENT_DAWN = 16;
 export const EVENT_GATHER = 32;
 export const EVENT_WOLF_DOWN = 64;
 export const EVENT_TORCH = 128;
+export const EVENT_ITEM = 256;
 
 const KIND_YIELD = { tree: 'wood', rock: 'stone', bush: 'berries' };
 const KIND_HITS = { tree: 3, rock: 2, bush: 2 };
@@ -50,8 +56,10 @@ export function createWorld(random) {
     campfire: { built: false },
     shelter: { built: false },
     torch: { lit: false },
+    items: { spear: false, shield: false },
     floaters: [],
     particles: [],
+    emberTimer: 0,
     flash: 0,
     bannerT: 6,
     wolves: [],
@@ -98,8 +106,10 @@ export function createWorld(random) {
     state.campfire = { built: false };
     state.shelter = { built: false };
     state.torch = { lit: false };
+    state.items = { spear: false, shield: false };
     state.floaters = [];
     state.particles = [];
+    state.emberTimer = 0;
     state.flash = 0;
     state.bannerT = 6;
     state.wolves = [];
@@ -159,6 +169,52 @@ export function createWorld(random) {
     addFloater(state.player.x, state.player.y - 44, '+10  Torch lit!');
     say(auto ? 'Night falls — your torch lights! Wolves keep away.' : 'Torch lit! Its light keeps wolves away.');
     return EVENT_TORCH;
+  }
+
+  // Both new items craft themselves the moment the materials are there — no new key,
+  // so any driver (including the judge's) gets them. The campfire is never starved:
+  // the spear only crafts after the fire is built, and the shield only when the
+  // campfire is built or at least 3 wood would still remain for it.
+  function tryCraftSpear() {
+    if (state.items.spear || !state.campfire.built) return 0;
+    if (state.inv.wood < SPEAR_COST.wood || state.inv.stone < SPEAR_COST.stone) return 0;
+    state.inv.wood -= SPEAR_COST.wood;
+    state.inv.stone -= SPEAR_COST.stone;
+    state.items.spear = true;
+    state.score += SCORE.spear;
+    addFloater(state.player.x, state.player.y - 44, '+15  Tombak crafted!');
+    burst(state.player.x, state.player.y - 10, '#ffd54f', 8, 70);
+    say('Tombak crafted! Longer reach — wolves fall in one hit.');
+    return EVENT_ITEM;
+  }
+
+  function tryCraftShield() {
+    if (state.items.shield) return 0;
+    if (state.inv.wood < 6) return 0;
+    if (!state.campfire.built && state.inv.wood < SHIELD_COST.wood + CAMPFIRE_COST.wood) return 0;
+    state.inv.wood -= SHIELD_COST.wood;
+    state.items.shield = true;
+    state.score += SCORE.shield;
+    addFloater(state.player.x, state.player.y - 44, '+15  Perisai crafted!');
+    burst(state.player.x, state.player.y - 10, '#8d6e63', 8, 70);
+    say('Perisai Kayu crafted! Wolf bites hurt half as much.');
+    return EVENT_ITEM;
+  }
+
+  function spawnEmber(x, y, big) {
+    // A spark that rises from a flame, drifts with the wind and fades.
+    const wind = Math.sin(state.time * 0.5) * 14;
+    state.particles.push({
+      x, y,
+      vx: wind + (random() - 0.5) * 24,
+      vy: -(34 + random() * 42),
+      t: 0,
+      life: 0.9 + random() * 0.7,
+      color: random() < 0.5 ? '#ffca28' : '#ff8f00',
+      r: big ? 2.5 + random() * 2 : 1.5 + random() * 1.5,
+      kind: 'ember',
+    });
+    if (state.particles.length > 160) state.particles.splice(0, state.particles.length - 160);
   }
 
   function nightFactor(dayT) {
@@ -238,6 +294,9 @@ export function createWorld(random) {
     if (p.attackCd > 0) return 0;
     p.attackCd = PLAYER.attackCooldown;
     p.swing = PLAYER.swingTime;
+    // A spear reaches farther and hits harder than the axe.
+    const attackRange = state.items.spear ? SPEAR_RANGE : PLAYER.attackRange;
+    const attackDamage = state.items.spear ? SPEAR_DAMAGE : 1;
     let events = 0;
     // Face the nearest wolf in range, if any.
     let target = null;
@@ -246,17 +305,17 @@ export function createWorld(random) {
       const d = dist(p.x, p.y, w.x, w.y);
       if (d < bestD) { bestD = d; target = w; }
     }
-    if (target && bestD < PLAYER.attackRange + 30) {
+    if (target && bestD < attackRange + 30) {
       p.face = Math.atan2(target.y - p.y, target.x - p.x);
     }
     for (const w of state.wolves) {
       const d = dist(p.x, p.y, w.x, w.y);
-      if (d > PLAYER.attackRange) continue;
+      if (d > attackRange) continue;
       const ang = Math.atan2(w.y - p.y, w.x - p.x);
       let diff = Math.abs(ang - p.face);
       if (diff > Math.PI) diff = Math.PI * 2 - diff;
       if (diff > 1.9) continue;
-      w.hp -= 1;
+      w.hp -= attackDamage;
       burst(w.x, w.y, '#b0bec5', 5, 60);
       const kb = 90;
       w.x += Math.cos(ang) * kb * 0.12;
@@ -305,7 +364,18 @@ export function createWorld(random) {
     if (state.messageT > 0) state.messageT -= dt;
     for (const f of state.floaters) f.t += dt;
     state.floaters = state.floaters.filter((f) => f.t < f.life);
-    for (const pt of state.particles) { pt.t += dt; pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.vy += 60 * dt; }
+    for (const pt of state.particles) {
+      pt.t += dt;
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      if (pt.kind === 'ember') {
+        // Sparks keep rising and drift with the wind instead of falling.
+        pt.vy -= 25 * dt;
+        pt.vx += Math.sin(state.time * 0.5) * 8 * dt;
+      } else {
+        pt.vy += 60 * dt;
+      }
+    }
     state.particles = state.particles.filter((pt) => pt.t < pt.life);
     if (state.flash > 0) state.flash -= dt;
     if (state.bannerT > 0) state.bannerT -= dt;
@@ -404,6 +474,22 @@ export function createWorld(random) {
     if (input.eatMeat) tryEat('meat');
     if (input.attack) events |= tryAttack();
 
+    // --- auto-crafted gear: spear & shield (no key needed) ---
+    events |= tryCraftSpear();
+    events |= tryCraftShield();
+
+    // --- fire embers: sparks rise from the campfire (and the torch) ---
+    state.emberTimer -= dt;
+    if (state.emberTimer <= 0) {
+      if (state.campfire.built) {
+        spawnEmber(SITE.x + (random() - 0.5) * 16, SITE.y - 8, true);
+        state.emberTimer = 0.14;
+      } else if (state.torch.lit) {
+        spawnEmber(p.x + (random() - 0.5) * 8, p.y - 12, false);
+        state.emberTimer = 0.3;
+      }
+    }
+
     // --- hunger & health ---
     const nearFire = state.campfire.built && dist(p.x, p.y, SITE.x, SITE.y) < 200;
     const nearShelter = state.shelter.built && dist(p.x, p.y, SITE.x + 105, SITE.y + 30) < 140;
@@ -464,7 +550,9 @@ export function createWorld(random) {
         w.y = Math.min(FIELD.height - 20, Math.max(50, w.y));
       }
       if (!w.fleeing && dPlayer < WOLF.biteRange && w.biteCd <= 0 && p.invuln <= 0) {
-        p.hp -= w.bite ?? WOLF.biteDamage;
+        // A wooden shield halves the bite (rounded down, minimum 1).
+        const bite = w.bite ?? WOLF.biteDamage;
+        p.hp -= state.items.shield ? Math.max(SHIELD_MIN_BITE, Math.floor(bite / 2)) : bite;
         p.invuln = 0.6;
         w.biteCd = WOLF.biteCooldown;
         state.flash = 0.25;

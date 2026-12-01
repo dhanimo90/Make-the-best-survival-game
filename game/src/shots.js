@@ -26,14 +26,14 @@ function autopilot(state) {
   const inv = state.inv;
   const input = { mx: 0, my: 0, gather: false, build: false, attack: false, eatBerry: false, eatMeat: false, torch: false };
 
-  // 1. A wolf in axe range: swing at it.
+  // 1. A wolf in weapon range: swing at it (a spear reaches farther).
   let wolf = null;
   let wolfD = Infinity;
   for (const w of state.wolves) {
     const d = dist(p.x, p.y, w.x, w.y);
     if (d < wolfD) { wolfD = d; wolf = w; }
   }
-  if (wolf && wolfD < 75) {
+  if (wolf && wolfD < (state.items.spear ? 120 : 75)) {
     input.attack = true;
     return input;
   }

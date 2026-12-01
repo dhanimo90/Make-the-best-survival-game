@@ -26,6 +26,13 @@ export const GATHER_RANGE = 58;
 export const CAMPFIRE_COST = { wood: 3, stone: 2 };
 export const SHELTER_COST = { wood: 5, stone: 3 };
 export const TORCH_COST = { wood: 2 };
+export const SPEAR_COST = { wood: 3, stone: 2 };
+export const SHIELD_COST = { wood: 4 };
+/** Spear reach / damage: a normal wolf (2 HP) dies in one spear hit, an alpha (3 HP) in two. */
+export const SPEAR_RANGE = 120;
+export const SPEAR_DAMAGE = 2;
+/** A wooden shield halves a wolf bite (rounded down, minimum 1). */
+export const SHIELD_MIN_BITE = 1;
 /** Wolves will not step inside this radius of a lit torch (carried by the player). */
 export const TORCH_LIGHT = 130;
 /** The stone-ringed spot where the campfire (and then the shelter) is built. */
@@ -49,7 +56,7 @@ export const WOLF_ALPHA = { speed: 175, hp: 3, bite: 12, radius: 17 };
 export const HUNGER = { day: 0.9, night: 1.25, nearFire: 0.45, starvingHp: 2 };
 export const REGEN = { nearFire: 1.5, nearShelter: 1.0 };
 
-export const SCORE = { gather: 5, build: 25, wolf: 15, alphaWolf: 25, torch: 10, dawn: 100 };
+export const SCORE = { gather: 5, build: 25, wolf: 15, alphaWolf: 25, torch: 10, spear: 15, shield: 15, dawn: 100 };
 
 export const PALETTE = {
   skyDay: ['#7ec8f7', '#bfe8ff'],
@@ -75,6 +82,8 @@ export const PALETTE = {
   fireCore: '#ffd54f',
   fireMid: '#ff8f00',
   fireOuter: '#e64a19',
+  fireGlow: '#ffaa3c',
+  ember: '#ffca28',
   torchGlow: '#ffb74d',
   shelter: '#a1887f',
   shelterRoof: '#6d4c41',

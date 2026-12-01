@@ -25,6 +25,8 @@ You are the lone survivor on Ember Isle. One day lasts 75 seconds: 45 seconds of
 - **Eat** — **Q** eats berries (+25 hunger), **F** eats meat (+30 hunger)
 - **Attack** — **SPACE** or click swings your axe (wolves take 2 hits and drop meat)
 - **Torch** — **T** lights a torch for 2 wood; its light keeps wolves away. If night falls and you have no campfire, your torch lights itself.
+- **Spear** — auto-crafted after the campfire (3 wood + 2 stone): longer reach, and a normal wolf falls in one hit.
+- **Wooden Shield** — auto-crafted when you have spare wood (4 wood): wolf bites hurt half as much.
 - **Pause** — **P** or **Esc** · **Mute** — **M**
 
 Health and hunger drain over time; hunger at zero drains health. A lit campfire keeps wolves outside its light, slows your hunger drain, and lets you recover health. A shelter lets you recover anywhere near it. From day 2, faster alpha wolves (3 hits, worth +25) join the hunt. Survive each dawn for +100 points.

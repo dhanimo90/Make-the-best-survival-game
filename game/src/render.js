@@ -255,8 +255,11 @@ export function createRenderer(canvas) {
 
   function drawCampfire(state) {
     if (!state.campfire.built) return;
+    const night = state.night;
+    const t = state.time;
+    // Smoke, as before.
     for (let i = 0; i < 3; i += 1) {
-      const age = (state.time * 0.35 + i / 3) % 1;
+      const age = (t * 0.35 + i / 3) % 1;
       ctx.save();
       ctx.globalAlpha = (1 - age) * 0.28;
       ctx.fillStyle = '#b0bec5';
@@ -265,35 +268,83 @@ export function createRenderer(canvas) {
       ctx.fill();
       ctx.restore();
     }
-    const flick = 1 + Math.sin(state.time * 9) * 0.12 + Math.sin(state.time * 23) * 0.08;
+    // Slow wind: the flames lean with it.
+    const wind = Math.sin(t * 0.5) * 0.14 + Math.sin(t * 1.3) * 0.05;
+    const lean = wind * 26;
+    // Each flame layer flickers on its own rhythm — the "3D" life of the fire.
+    const fOuter = 1 + Math.sin(t * 7.1) * 0.10 + Math.sin(t * 13.7) * 0.06;
+    const fMid = 1 + Math.sin(t * 9.3 + 1.7) * 0.12 + Math.sin(t * 19.1) * 0.07;
+    const fCore = 1 + Math.sin(t * 11.7 + 3.1) * 0.15 + Math.sin(t * 23.9) * 0.08;
+    // Pulsing pool of light on the ground around the fire.
+    const poolR = 150 + Math.sin(t * 5.3) * 10 + Math.sin(t * 11.1) * 5;
+    const poolA = night > 0.05 ? 0.30 + 0.10 * night : 0.10;
     ctx.save();
-    ctx.globalAlpha = 0.35;
-    ctx.fillStyle = '#ff9800';
+    ctx.globalCompositeOperation = 'lighter';
+    let g = ctx.createRadialGradient(SITE.x, SITE.y, 8, SITE.x, SITE.y, poolR);
+    g.addColorStop(0, `rgba(255, 190, 80, ${poolA})`);
+    g.addColorStop(0.55, `rgba(255, 150, 50, ${poolA * 0.55})`);
+    g.addColorStop(1, 'rgba(255, 140, 40, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(SITE.x - poolR, SITE.y - poolR, poolR * 2, poolR * 2);
+    // Soft elliptical glow where the light spills along the ground.
+    ctx.globalAlpha = 0.18 + 0.30 * night;
+    ctx.fillStyle = '#ff9a2e';
     ctx.beginPath();
-    ctx.arc(SITE.x, SITE.y, 64 * flick, 0, Math.PI * 2);
+    ctx.ellipse(SITE.x, SITE.y + 8, poolR * 0.85, poolR * 0.42, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
+    // Light rays: slowly rotating translucent cones rising from the fire (night only).
+    if (night > 0.1) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 6; i += 1) {
+        const a0 = (i / 6) * Math.PI * 2 + t * 0.06 + Math.sin(t * 0.8 + i) * 0.08;
+        const spread = 0.16 + 0.05 * Math.sin(t * 2.2 + i * 2.4);
+        const rayLen = 150 + 26 * Math.sin(t * 1.7 + i * 1.9);
+        const grad = ctx.createRadialGradient(SITE.x, SITE.y, 10, SITE.x, SITE.y, rayLen);
+        grad.addColorStop(0, `rgba(255, 180, 70, ${0.10 * night})`);
+        grad.addColorStop(1, 'rgba(255, 180, 70, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(SITE.x, SITE.y);
+        ctx.arc(SITE.x, SITE.y, rayLen, a0 - spread, a0 + spread);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    // Logs.
     ctx.fillStyle = '#5d4037';
     ctx.fillRect(SITE.x - 18, SITE.y + 2, 36, 6);
     ctx.fillRect(SITE.x - 14, SITE.y - 2, 28, 5);
+    // Flame, outer → mid → core, leaning with the wind.
     ctx.fillStyle = PALETTE.fireOuter;
     ctx.beginPath();
     ctx.moveTo(SITE.x - 14, SITE.y + 6);
-    ctx.quadraticCurveTo(SITE.x - 18 * flick, SITE.y - 26 * flick, SITE.x, SITE.y - 34 * flick);
-    ctx.quadraticCurveTo(SITE.x + 18 * flick, SITE.y - 26 * flick, SITE.x + 14, SITE.y + 6);
+    ctx.quadraticCurveTo(SITE.x - 18 * fOuter + lean * 0.4, SITE.y - 26 * fOuter, SITE.x + lean, SITE.y - 34 * fOuter);
+    ctx.quadraticCurveTo(SITE.x + 18 * fOuter + lean * 0.4, SITE.y - 26 * fOuter, SITE.x + 14, SITE.y + 6);
     ctx.closePath();
     ctx.fill();
     ctx.fillStyle = PALETTE.fireMid;
     ctx.beginPath();
     ctx.moveTo(SITE.x - 9, SITE.y + 6);
-    ctx.quadraticCurveTo(SITE.x - 10 * flick, SITE.y - 16 * flick, SITE.x, SITE.y - 22 * flick);
-    ctx.quadraticCurveTo(SITE.x + 10 * flick, SITE.y - 16 * flick, SITE.x + 9, SITE.y + 6);
+    ctx.quadraticCurveTo(SITE.x - 10 * fMid + lean * 0.7, SITE.y - 16 * fMid, SITE.x + lean, SITE.y - 22 * fMid);
+    ctx.quadraticCurveTo(SITE.x + 10 * fMid + lean * 0.7, SITE.y - 16 * fMid, SITE.x + 9, SITE.y + 6);
     ctx.closePath();
     ctx.fill();
     ctx.fillStyle = PALETTE.fireCore;
     ctx.beginPath();
-    ctx.arc(SITE.x, SITE.y - 2, 6 * flick, 0, Math.PI * 2);
+    ctx.arc(SITE.x + lean * 0.5, SITE.y - 2, 6 * fCore, 0, Math.PI * 2);
     ctx.fill();
+    // Bright heart of the flame.
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.35 + 0.10 * Math.sin(t * 12);
+    ctx.fillStyle = '#ffd54f';
+    ctx.beginPath();
+    ctx.arc(SITE.x + lean * 0.5, SITE.y - 4, 9 * fCore, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }
 
   function drawShelter(state) {
@@ -395,6 +446,17 @@ export function createRenderer(canvas) {
       ctx.beginPath(); ctx.ellipse(-5 + lp * 0.4, 16, 5, 3, 0, 0, Math.PI * 2); ctx.fill();
       ctx.beginPath(); ctx.ellipse(5 - lp * 0.4, 16, 5, 3, 0, 0, Math.PI * 2); ctx.fill();
     }
+    // Wooden shield strapped on the back (opposite the facing side).
+    if (state.items.shield) {
+      const bx = -Math.cos(p.face) * 12;
+      const by = -Math.sin(p.face) * 12 + 2;
+      ctx.fillStyle = '#8d6e63';
+      ctx.beginPath(); ctx.arc(bx, by, 10, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#a1887f';
+      ctx.beginPath(); ctx.arc(bx, by, 7, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#b0bec5';
+      ctx.beginPath(); ctx.arc(bx, by, 2.5, 0, Math.PI * 2); ctx.fill();
+    }
     // Body.
     ctx.fillStyle = PALETTE.playerShirt;
     roundRect(-11, -6, 22, 22, 8);
@@ -410,23 +472,46 @@ export function createRenderer(canvas) {
     ctx.arc(0, -19, 11, Math.PI, 0);
     ctx.fill();
     ctx.fillRect(-14, -20, 28, 4);
-    // Axe swing arc.
+    // Weapon: a spear once crafted, else the axe.
+    const spear = state.items.spear;
     if (p.swing > 0) {
       ctx.save();
       ctx.rotate(p.face);
       ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
       ctx.beginPath();
       ctx.moveTo(0, 0);
-      ctx.arc(0, 0, 40, -0.9, 0.9);
+      ctx.arc(0, 0, spear ? 52 : 40, -0.9, 0.9);
       ctx.closePath();
       ctx.fill();
       ctx.strokeStyle = '#e3f2fd';
       ctx.lineWidth = 6;
       ctx.beginPath();
-      ctx.arc(0, 0, 34, -0.9, 0.9);
+      ctx.arc(0, 0, spear ? 46 : 34, -0.9, 0.9);
       ctx.stroke();
+      if (spear) {
+        ctx.fillStyle = '#8d6e63';
+        ctx.fillRect(0, -2, 44, 4);
+        ctx.fillStyle = '#b0bec5';
+        ctx.beginPath();
+        ctx.moveTo(44, -5); ctx.lineTo(54, 0); ctx.lineTo(44, 5);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        ctx.fillStyle = '#8d6e63';
+        ctx.fillRect(26, -3, 16, 5);
+      }
+      ctx.restore();
+    } else if (spear) {
+      // Spear resting on the shoulder.
+      ctx.save();
+      ctx.rotate(p.face + 0.55);
       ctx.fillStyle = '#8d6e63';
-      ctx.fillRect(26, -3, 16, 5);
+      ctx.fillRect(-4, -2, 44, 4);
+      ctx.fillStyle = '#b0bec5';
+      ctx.beginPath();
+      ctx.moveTo(40, -5); ctx.lineTo(50, 0); ctx.lineTo(40, 5);
+      ctx.closePath();
+      ctx.fill();
       ctx.restore();
     } else {
       // Axe resting on the shoulder.
@@ -438,17 +523,27 @@ export function createRenderer(canvas) {
       ctx.fillRect(24, -8, 5, 12);
       ctx.restore();
     }
-    // Torch flame in hand when lit.
+    // Torch flame in hand when lit — layered, flickering, leaning with the wind.
     if (state.torch.lit) {
       const hx = Math.cos(p.face) * 20;
       const hy = Math.sin(p.face) * 20 - 4;
+      const tf = 1 + Math.sin(state.time * 10.3) * 0.14 + Math.sin(state.time * 17.7) * 0.08;
+      const tLean = Math.sin(state.time * 0.9) * 2;
       ctx.save();
-      ctx.globalAlpha = 0.45;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.4;
       ctx.fillStyle = '#ff9800';
-      ctx.beginPath(); ctx.arc(hx, hy, 13, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(hx, hy, 12 * tf, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
+      ctx.fillStyle = PALETTE.fireOuter;
+      ctx.beginPath();
+      ctx.moveTo(hx - 5, hy + 4);
+      ctx.quadraticCurveTo(hx - 6 * tf + tLean, hy - 8 * tf, hx + tLean, hy - 13 * tf);
+      ctx.quadraticCurveTo(hx + 6 * tf + tLean, hy - 8 * tf, hx + 5, hy + 4);
+      ctx.closePath();
+      ctx.fill();
       ctx.fillStyle = '#ffd54f';
-      ctx.beginPath(); ctx.arc(hx, hy - 2, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(hx + tLean * 0.5, hy - 2, 4.5 * tf, 0, Math.PI * 2); ctx.fill();
     }
     ctx.restore();
     // Gather progress ring.
@@ -567,16 +662,31 @@ export function createRenderer(canvas) {
     ctx.font = '13px ' + FONT;
     ctx.fillText(`NIGHTS ${state.daysSurvived}`, FIELD.width - 28, 66);
     ctx.textAlign = 'left';
-    // Bottom-left inventory.
+    // Bottom-left inventory: resources, then crafted gear (lit when owned).
     const inv = state.inv;
+    const resText = `🪵 ${inv.wood}   🪨 ${inv.stone}   🫐 ${inv.berries}   🍖 ${inv.meat}`;
+    ctx.font = 'bold 16px ' + FONT;
+    const resW = ctx.measureText(resText).width;
+    const gear = [
+      { label: '🔥 Torch', on: state.torch.lit },
+      { label: '🗡 Spear', on: state.items.spear },
+      { label: '🛡 Shield', on: state.items.shield },
+    ];
+    const gearW = gear.reduce((w, g) => w + ctx.measureText(`   ${g.label}`).width, 0);
     ctx.fillStyle = PALETTE.panel;
-    roundRect(14, FIELD.height - 64, 320, 50, 12);
+    roundRect(14, FIELD.height - 64, 28 + resW + gearW + 14, 50, 12);
     ctx.fill();
     ctx.strokeStyle = PALETTE.panelEdge;
     ctx.stroke();
     ctx.fillStyle = PALETTE.text;
-    ctx.font = 'bold 16px ' + FONT;
-    ctx.fillText(`🪵 ${inv.wood}   🪨 ${inv.stone}   🫐 ${inv.berries}   🍖 ${inv.meat}`, 28, FIELD.height - 32);
+    ctx.textAlign = 'left';
+    ctx.fillText(resText, 28, FIELD.height - 32);
+    let gx = 28 + resW;
+    for (const g of gear) {
+      ctx.fillStyle = g.on ? '#ffe082' : PALETTE.muted;
+      ctx.fillText(`   ${g.label}`, gx, FIELD.height - 32);
+      gx += ctx.measureText(`   ${g.label}`).width;
+    }
     // Bottom-centre prompt.
     const prompt = currentPrompt(state);
     if (prompt) {
@@ -688,12 +798,22 @@ export function createRenderer(canvas) {
         ctx.restore();
       }
     }
-    // Floating "+1 Wood" texts and impact particles.
+    // Floating "+1 Wood" texts and impact particles; embers glow.
     for (const pt of state.particles) {
       ctx.save();
-      ctx.globalAlpha = Math.max(0, 1 - pt.t / pt.life);
-      ctx.fillStyle = pt.color;
-      ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2); ctx.fill();
+      const a = Math.max(0, 1 - pt.t / pt.life);
+      if (pt.kind === 'ember') {
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = a * 0.35;
+        ctx.fillStyle = pt.color;
+        ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.r * 3, 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = a;
+        ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2); ctx.fill();
+      } else {
+        ctx.globalAlpha = a;
+        ctx.fillStyle = pt.color;
+        ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2); ctx.fill();
+      }
       ctx.restore();
     }
     ctx.save();
@@ -731,27 +851,34 @@ export function createRenderer(canvas) {
         ctx.textAlign = 'left';
       }
     }
-    // Night darkness, with the campfire glow cut through it.
+    // Night darkness, with warm light spilling from the fire and torch.
     if (state.night > 0.02) {
       ctx.fillStyle = `rgba(6, 10, 34, ${0.55 * state.night})`;
       ctx.fillRect(0, 0, FIELD.width, FIELD.height);
+      // One additive pass: everything near a flame — trees, rocks, wolves, the
+      // player — catches a warm rim of light on its fire-facing side.
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
       if (state.campfire.built) {
-        const g = ctx.createRadialGradient(SITE.x, SITE.y, 20, SITE.x, SITE.y, 230);
-        g.addColorStop(0, 'rgba(255, 170, 60, 0.55)');
-        g.addColorStop(0.6, 'rgba(255, 140, 40, 0.22)');
+        const pulse = 1 + Math.sin(state.time * 5.3) * 0.06 + Math.sin(state.time * 11.1) * 0.03;
+        const g = ctx.createRadialGradient(SITE.x, SITE.y, 20, SITE.x, SITE.y, 260 * pulse);
+        g.addColorStop(0, `rgba(255, 175, 70, ${0.34 * state.night})`);
+        g.addColorStop(0.55, `rgba(255, 140, 40, ${0.13 * state.night})`);
         g.addColorStop(1, 'rgba(255, 140, 40, 0)');
         ctx.fillStyle = g;
-        ctx.fillRect(SITE.x - 230, SITE.y - 230, 460, 460);
+        ctx.fillRect(SITE.x - 260, SITE.y - 260, 520, 520);
       }
       if (state.torch.lit) {
         const p = state.player;
-        const g2 = ctx.createRadialGradient(p.x, p.y, 10, p.x, p.y, 150);
-        g2.addColorStop(0, 'rgba(255, 183, 77, 0.5)');
-        g2.addColorStop(0.6, 'rgba(255, 160, 50, 0.2)');
+        const tp = 1 + Math.sin(state.time * 9.7) * 0.07;
+        const g2 = ctx.createRadialGradient(p.x, p.y, 10, p.x, p.y, 150 * tp);
+        g2.addColorStop(0, `rgba(255, 183, 77, ${0.32 * state.night})`);
+        g2.addColorStop(0.6, `rgba(255, 160, 50, ${0.12 * state.night})`);
         g2.addColorStop(1, 'rgba(255, 160, 50, 0)');
         ctx.fillStyle = g2;
         ctx.fillRect(p.x - 150, p.y - 150, 300, 300);
       }
+      ctx.restore();
     }
   }
 
@@ -776,7 +903,7 @@ export function createRenderer(canvas) {
         'Survive the island. Gather by day, keep the fire lit by night.',
         'Goal: build a campfire before dark — then a shelter — then see the dawn.',
         'Chop wood • mine stone • pick berries • build a campfire & shelter',
-        'Wolves hunt after dark — your axe, your torch, and your fire are your friends.',
+        'Wolves hunt after dark — your spear, shield, torch and fire are your friends.',
         '',
         'Move: WASD / arrows    Gather: hold E    Build: B    Eat: Q / F',
         'Attack: SPACE or click    Torch: T (2 wood)    Pause: P    Mute: M',

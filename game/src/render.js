@@ -455,7 +455,7 @@ export function createRenderer(canvas) {
     const fCore = 1 + Math.sin(t * 11.7 + 3.1) * 0.15 + Math.sin(t * 23.9) * 0.08;
     // Pulsing pool of light on the ground around the fire.
     const poolR = 150 + Math.sin(t * 5.3) * 10 + Math.sin(t * 11.1) * 5;
-    const poolA = night > 0.05 ? 0.30 + 0.10 * night : 0.10;
+    const poolA = night > 0.05 ? 0.38 + 0.12 * night : 0.10;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     let g = ctx.createRadialGradient(SITE.x, SITE.y, 8, SITE.x, SITE.y, poolR);
@@ -1287,10 +1287,10 @@ export function createRenderer(canvas) {
         const fx = ((i * 197.3) % (FIELD.width - 120)) + 60 + Math.sin(state.time * 0.7 + i * 2.1) * 14;
         const fy = 120 + ((i * 131.7) % 320) + Math.cos(state.time * 0.5 + i) * 10;
         ctx.save();
-        ctx.globalAlpha = state.night * (0.35 + 0.6 * Math.abs(Math.sin(state.time * 1.3 + i)));
+        ctx.globalAlpha = state.night * (0.6 + 0.4 * Math.abs(Math.sin(state.time * 1.3 + i)));
         ctx.fillStyle = '#cfff9e';
         ctx.beginPath(); ctx.arc(fx, fy, 2.5, 0, Math.PI * 2); ctx.fill();
-        ctx.globalAlpha = state.night * 0.15;
+        ctx.globalAlpha = state.night * 0.3;
         ctx.beginPath(); ctx.arc(fx, fy, 7, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
       }
@@ -1349,31 +1349,46 @@ export function createRenderer(canvas) {
       }
     }
     // Night darkness, with warm light spilling from the fire and torch.
+    // Full night is near-black dark green — the fire pool is the one bright
+    // thing on the island, like a lamp in the dark.
     if (state.night > 0.02) {
-      ctx.fillStyle = `rgba(6, 10, 34, ${0.55 * state.night})`;
+      ctx.fillStyle = `rgba(3, 10, 7, ${0.80 * state.night})`;
       ctx.fillRect(0, 0, FIELD.width, FIELD.height);
-      // One additive pass: everything near a flame — trees, rocks, wolves, the
-      // player — catches a warm rim of light on its fire-facing side.
+      // One additive pass: the fire's warm pool, the torch's smaller pool, and
+      // the faint glow of enemies' eyes in the dark.
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       if (state.campfire.built) {
         const pulse = 1 + Math.sin(state.time * 5.3) * 0.06 + Math.sin(state.time * 11.1) * 0.03;
-        const g = ctx.createRadialGradient(SITE.x, SITE.y, 20, SITE.x, SITE.y, 260 * pulse);
-        g.addColorStop(0, `rgba(255, 175, 70, ${0.34 * state.night})`);
-        g.addColorStop(0.55, `rgba(255, 140, 40, ${0.13 * state.night})`);
-        g.addColorStop(1, 'rgba(255, 140, 40, 0)');
+        const poolR = 340 * pulse;
+        const g = ctx.createRadialGradient(SITE.x, SITE.y, 20, SITE.x, SITE.y, poolR);
+        g.addColorStop(0, `rgba(255, 214, 106, ${0.45 * state.night})`);
+        g.addColorStop(0.5, `rgba(255, 160, 60, ${0.18 * state.night})`);
+        g.addColorStop(0.8, `rgba(255, 120, 40, ${0.05 * state.night})`);
+        g.addColorStop(1, 'rgba(255, 120, 40, 0)');
         ctx.fillStyle = g;
-        ctx.fillRect(SITE.x - 260, SITE.y - 260, 520, 520);
+        ctx.fillRect(SITE.x - poolR, SITE.y - poolR, poolR * 2, poolR * 2);
       }
       if (state.torch.lit) {
         const p = state.player;
         const tp = 1 + Math.sin(state.time * 9.7) * 0.07;
-        const g2 = ctx.createRadialGradient(p.x, p.y, 10, p.x, p.y, 150 * tp);
-        g2.addColorStop(0, `rgba(255, 183, 77, ${0.32 * state.night})`);
-        g2.addColorStop(0.6, `rgba(255, 160, 50, ${0.12 * state.night})`);
+        const torchR = 230 * tp;
+        const g2 = ctx.createRadialGradient(p.x, p.y, 10, p.x, p.y, torchR);
+        g2.addColorStop(0, `rgba(255, 205, 100, ${0.55 * state.night})`);
+        g2.addColorStop(0.55, `rgba(255, 160, 50, ${0.25 * state.night})`);
         g2.addColorStop(1, 'rgba(255, 160, 50, 0)');
         ctx.fillStyle = g2;
-        ctx.fillRect(p.x - 150, p.y - 150, 300, 300);
+        ctx.fillRect(p.x - torchR, p.y - torchR, torchR * 2, torchR * 2);
+      }
+      // Enemy eyes glow faintly through the dark so the threat still reads.
+      for (const w of state.wolves) {
+        const eyeRgb = w.boss ? '179, 136, 255' : w.skeleton ? '130, 177, 255' : w.alpha ? '255, 23, 68' : '255, 82, 82';
+        const er = w.boss ? 16 : 10;
+        const eg = ctx.createRadialGradient(w.x + 24, w.y - 8, 0, w.x + 24, w.y - 8, er);
+        eg.addColorStop(0, `rgba(${eyeRgb}, ${0.85 * state.night})`);
+        eg.addColorStop(1, `rgba(${eyeRgb}, 0)`);
+        ctx.fillStyle = eg;
+        ctx.fillRect(w.x + 24 - er, w.y - 8 - er, er * 2, er * 2);
       }
       ctx.restore();
     }

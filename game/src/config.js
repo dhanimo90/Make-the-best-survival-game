@@ -1,0 +1,87 @@
+// Every tuning number and colour in one place. The playfield is a fixed 1280x720 logical
+// area; the renderer scales it to the window, so no rule below depends on screen size.
+export const FIELD = { width: 1280, height: 720 };
+
+/** The simulation's fixed step, in seconds: 60 updates a second whatever the display's rate. */
+export const STEP = 1 / 60;
+
+/** Seconds in one full day (day + night). */
+export const DAY_LENGTH = 75;
+/** Fraction of the day when night begins (0.6 = after 45 s of daylight). */
+export const NIGHT_START = 0.6;
+
+export const PLAYER = {
+  radius: 16,
+  speed: 235,
+  maxHp: 100,
+  maxHunger: 100,
+  attackRange: 78,
+  attackCooldown: 0.35,
+  swingTime: 0.25,
+};
+
+export const GATHER_TIME = 0.7; // seconds of holding E per item gathered
+export const GATHER_RANGE = 58;
+
+export const CAMPFIRE_COST = { wood: 3, stone: 2 };
+export const SHELTER_COST = { wood: 5, stone: 3 };
+/** The stone-ringed spot where the campfire (and then the shelter) is built. */
+export const SITE = { x: 640, y: 372 };
+
+export const WOLF = {
+  radius: 15,
+  speed: 150,
+  fleeSpeed: 265,
+  hp: 2,
+  biteDamage: 9,
+  biteCooldown: 1.1,
+  biteRange: 32,
+  /** Wolves will not step inside this radius of a lit campfire. */
+  fireKeepOut: 190,
+};
+
+/** Hunger drains this fast per second (night is hungrier, a campfire is kinder). */
+export const HUNGER = { day: 0.9, night: 1.25, nearFire: 0.45, starvingHp: 2 };
+export const REGEN = { nearFire: 1.5, nearShelter: 1.0 };
+
+export const SCORE = { gather: 5, build: 25, wolf: 15, dawn: 100 };
+
+export const PALETTE = {
+  skyDay: ['#7ec8f7', '#bfe8ff'],
+  skyDusk: ['#ff9a5c', '#ffd9a0'],
+  skyNight: ['#0b1030', '#1c2a55'],
+  sea: '#2f7fc2',
+  sand: '#e8d29a',
+  grass: '#69a84f',
+  grassDark: '#55853f',
+  pond: '#5fb3e6',
+  treeTrunk: '#7a5230',
+  treeLeaf: '#2f7d32',
+  treeLeaf2: '#43a047',
+  rock: '#9aa0a6',
+  rockDark: '#757b82',
+  bush: '#2e7d32',
+  berry: '#e53935',
+  playerSkin: '#f2c89b',
+  playerShirt: '#d95f2b',
+  playerHat: '#8d6e63',
+  wolf: '#7d838c',
+  wolfDark: '#5d636d',
+  fireCore: '#ffd54f',
+  fireMid: '#ff8f00',
+  fireOuter: '#e64a19',
+  shelter: '#a1887f',
+  shelterRoof: '#6d4c41',
+  panel: 'rgba(12, 18, 32, 0.72)',
+  panelEdge: 'rgba(255, 255, 255, 0.25)',
+  text: '#f4f7fa',
+  muted: '#c3ccd8',
+  hp: '#e53935',
+  hunger: '#fb8c00',
+  barBack: 'rgba(0, 0, 0, 0.45)',
+};
+
+export const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
+
+/** Where the best score is kept between visits (this browser only). */
+export const BEST_KEY = 'ember-isle.best';

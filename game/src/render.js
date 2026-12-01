@@ -1,0 +1,615 @@
+// Everything on screen: the island, its day/night sky, the survivor, the wolves, the campfire
+// and shelter, and the HUD (health, hunger, inventory, day clock, prompts). All of it is drawn
+// on one canvas so a screenshot captures the whole game, HUD included.
+import { FIELD, FONT, PALETTE, SITE, WOLF } from './config.js';
+
+export const SCREEN_TITLE = 'title';
+export const SCREEN_PLAY = 'play';
+export const SCREEN_PAUSED = 'paused';
+export const SCREEN_OVER = 'over';
+
+function lerp(a, b, t) {
+  return a + (b - a) * t;
+}
+
+function hexRgb(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+function mix(c1, c2, t) {
+  const a = hexRgb(c1);
+  const b = hexRgb(c2);
+  return `rgb(${Math.round(lerp(a[0], b[0], t))}, ${Math.round(lerp(a[1], b[1], t))}, ${Math.round(lerp(a[2], b[2], t))})`;
+}
+
+export function createRenderer(canvas) {
+  const ctx = canvas.getContext('2d');
+
+  function fit() {
+    const scale = Math.min(window.innerWidth / FIELD.width, window.innerHeight / FIELD.height);
+    canvas.width = Math.round(FIELD.width * scale);
+    canvas.height = Math.round(FIELD.height * scale);
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  }
+
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function drawSky(state) {
+    const night = state.night;
+    const dusk = state.dayT > 0.45 && state.dayT < 0.62 ? 1 - Math.abs(state.dayT - 0.535) / 0.085 : 0;
+    let top = PALETTE.skyDay[0];
+    let bottom = PALETTE.skyDay[1];
+    if (dusk > 0) {
+      top = mix(top, PALETTE.skyDusk[0], dusk);
+      bottom = mix(bottom, PALETTE.skyDusk[1], dusk);
+    }
+    top = mix(top, PALETTE.skyNight[0], night);
+    bottom = mix(bottom, PALETTE.skyNight[1], night);
+    const g = ctx.createLinearGradient(0, 0, 0, FIELD.height);
+    g.addColorStop(0, top);
+    g.addColorStop(1, bottom);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, FIELD.width, FIELD.height);
+    // Sun by day, moon by night, arcing across the sky.
+    const arcT = state.dayT < 0.6 ? state.dayT / 0.6 : (state.dayT - 0.6) / 0.4;
+    const sx = 120 + arcT * (FIELD.width - 240);
+    const sy = 150 - Math.sin(arcT * Math.PI) * 90;
+    if (state.night < 0.9) {
+      ctx.save();
+      ctx.globalAlpha = 1 - state.night;
+      ctx.fillStyle = '#ffd54f';
+      ctx.beginPath();
+      ctx.arc(sx, sy, 30, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 213, 79, 0.25)';
+      ctx.beginPath();
+      ctx.arc(sx, sy, 46, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    if (state.night > 0.1) {
+      ctx.save();
+      ctx.globalAlpha = state.night;
+      ctx.fillStyle = '#f4f7fa';
+      ctx.beginPath();
+      ctx.arc(FIELD.width - sx, sy, 22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = PALETTE.skyNight[0];
+      ctx.beginPath();
+      ctx.arc(FIELD.width - sx - 8, sy - 4, 19, 0, Math.PI * 2);
+      ctx.fill();
+      // Stars.
+      ctx.fillStyle = '#ffffff';
+      for (let i = 0; i < 40; i += 1) {
+        const px = (i * 173.3) % FIELD.width;
+        const py = (i * 97.7) % 260;
+        const tw = 0.4 + 0.6 * Math.abs(Math.sin(state.time * 1.7 + i));
+        ctx.globalAlpha = state.night * tw;
+        ctx.fillRect(px, py, 2, 2);
+      }
+      ctx.restore();
+    }
+  }
+
+  function drawIsland(state) {
+    // Sea rim, sand beach, grass interior, pond.
+    ctx.fillStyle = PALETTE.sea;
+    ctx.fillRect(0, 0, FIELD.width, FIELD.height);
+    ctx.fillStyle = PALETTE.sand;
+    roundRect(18, 58, FIELD.width - 36, FIELD.height - 76, 90);
+    ctx.fill();
+    ctx.fillStyle = PALETTE.grass;
+    roundRect(48, 88, FIELD.width - 96, FIELD.height - 136, 70);
+    ctx.fill();
+    // Grass shading patches.
+    ctx.fillStyle = PALETTE.grassDark;
+    ctx.globalAlpha = 0.5;
+    for (let i = 0; i < 14; i += 1) {
+      const px = 120 + ((i * 211) % (FIELD.width - 240));
+      const py = 150 + ((i * 137) % (FIELD.height - 280));
+      ctx.beginPath();
+      ctx.ellipse(px, py, 60, 26, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    // Pond.
+    ctx.fillStyle = PALETTE.pond;
+    ctx.beginPath();
+    ctx.ellipse(1060, 560, 110, 52, -0.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.beginPath();
+    ctx.ellipse(1035, 548, 46, 14, -0.2, 0, Math.PI * 2);
+    ctx.fill();
+    // Flowers and pebbles.
+    for (const d of state.decor) {
+      if (d.kind === 'flower') {
+        ctx.fillStyle = d.c;
+        ctx.beginPath();
+        ctx.arc(d.x, d.y, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#2e7d32';
+        ctx.fillRect(d.x - 1, d.y + 3, 2, 6);
+      } else {
+        ctx.fillStyle = '#b0b8bf';
+        ctx.beginPath();
+        ctx.arc(d.x, d.y, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    // Campfire site: a stone ring even before the fire is built.
+    ctx.strokeStyle = '#8d8d8d';
+    ctx.lineWidth = 3;
+    for (let i = 0; i < 8; i += 1) {
+      const a = (i / 8) * Math.PI * 2;
+      ctx.fillStyle = PALETTE.rock;
+      ctx.beginPath();
+      ctx.arc(SITE.x + Math.cos(a) * 34, SITE.y + Math.sin(a) * 26, 7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawTree(r, t) {
+    const sway = Math.sin(t * 1.2 + r.sway) * 3;
+    ctx.fillStyle = PALETTE.treeTrunk;
+    ctx.fillRect(r.x - 5, r.y - 6, 10, 30);
+    ctx.fillStyle = PALETTE.treeLeaf;
+    ctx.beginPath();
+    ctx.arc(r.x + sway, r.y - 34, 26, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = PALETTE.treeLeaf2;
+    ctx.beginPath();
+    ctx.arc(r.x - 14 + sway, r.y - 18, 18, 0, Math.PI * 2);
+    ctx.arc(r.x + 14 + sway, r.y - 18, 18, 0, Math.PI * 2);
+    ctx.fill();
+    if (r.hits < r.maxHits) {
+      ctx.fillStyle = '#fff3e0';
+      ctx.font = 'bold 13px ' + FONT;
+      ctx.textAlign = 'center';
+      ctx.fillText(`${r.hits}/${r.maxHits}`, r.x, r.y - 62);
+    }
+  }
+
+  function drawRock(r) {
+    ctx.fillStyle = PALETTE.rock;
+    ctx.beginPath();
+    ctx.moveTo(r.x - 22, r.y + 10);
+    ctx.lineTo(r.x - 12, r.y - 16);
+    ctx.lineTo(r.x + 8, r.y - 20);
+    ctx.lineTo(r.x + 22, r.y + 10);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = PALETTE.rockDark;
+    ctx.beginPath();
+    ctx.moveTo(r.x - 8, r.y + 10);
+    ctx.lineTo(r.x - 12, r.y - 16);
+    ctx.lineTo(r.x + 8, r.y - 20);
+    ctx.lineTo(r.x + 12, r.y + 10);
+    ctx.closePath();
+    ctx.fill();
+    if (r.hits < r.maxHits) {
+      ctx.fillStyle = '#fff3e0';
+      ctx.font = 'bold 13px ' + FONT;
+      ctx.textAlign = 'center';
+      ctx.fillText(`${r.hits}/${r.maxHits}`, r.x, r.y - 28);
+    }
+  }
+
+  function drawBush(r) {
+    ctx.fillStyle = r.depleted ? '#7a9a6d' : PALETTE.bush;
+    ctx.beginPath();
+    ctx.arc(r.x - 12, r.y, 14, 0, Math.PI * 2);
+    ctx.arc(r.x + 12, r.y, 14, 0, Math.PI * 2);
+    ctx.arc(r.x, r.y - 10, 15, 0, Math.PI * 2);
+    ctx.fill();
+    if (!r.depleted) {
+      ctx.fillStyle = PALETTE.berry;
+      for (let i = 0; i < r.hits + 1; i += 1) {
+        ctx.beginPath();
+        ctx.arc(r.x - 12 + i * 12, r.y - 4 + (i % 2) * 8, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  function drawCampfire(state) {
+    if (!state.campfire.built) return;
+    const flick = 1 + Math.sin(state.time * 9) * 0.12 + Math.sin(state.time * 23) * 0.08;
+    ctx.save();
+    ctx.globalAlpha = 0.35;
+    ctx.fillStyle = '#ff9800';
+    ctx.beginPath();
+    ctx.arc(SITE.x, SITE.y, 64 * flick, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    ctx.fillStyle = '#5d4037';
+    ctx.fillRect(SITE.x - 18, SITE.y + 2, 36, 6);
+    ctx.fillRect(SITE.x - 14, SITE.y - 2, 28, 5);
+    ctx.fillStyle = PALETTE.fireOuter;
+    ctx.beginPath();
+    ctx.moveTo(SITE.x - 14, SITE.y + 6);
+    ctx.quadraticCurveTo(SITE.x - 18 * flick, SITE.y - 26 * flick, SITE.x, SITE.y - 34 * flick);
+    ctx.quadraticCurveTo(SITE.x + 18 * flick, SITE.y - 26 * flick, SITE.x + 14, SITE.y + 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = PALETTE.fireMid;
+    ctx.beginPath();
+    ctx.moveTo(SITE.x - 9, SITE.y + 6);
+    ctx.quadraticCurveTo(SITE.x - 10 * flick, SITE.y - 16 * flick, SITE.x, SITE.y - 22 * flick);
+    ctx.quadraticCurveTo(SITE.x + 10 * flick, SITE.y - 16 * flick, SITE.x + 9, SITE.y + 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = PALETTE.fireCore;
+    ctx.beginPath();
+    ctx.arc(SITE.x, SITE.y - 2, 6 * flick, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawShelter(state) {
+    if (!state.shelter.built) return;
+    const x = SITE.x + 105;
+    const y = SITE.y + 30;
+    ctx.fillStyle = PALETTE.shelterRoof;
+    ctx.beginPath();
+    ctx.moveTo(x - 46, y + 22);
+    ctx.lineTo(x, y - 34);
+    ctx.lineTo(x + 46, y + 22);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = PALETTE.shelter;
+    ctx.beginPath();
+    ctx.moveTo(x - 34, y + 22);
+    ctx.lineTo(x, y - 18);
+    ctx.lineTo(x + 34, y + 22);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#3e2723';
+    ctx.beginPath();
+    ctx.moveTo(x - 12, y + 22);
+    ctx.lineTo(x, y + 2);
+    ctx.lineTo(x + 12, y + 22);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  function drawWolf(w, t) {
+    const bob = Math.sin(t * 10 + w.phase) * 2;
+    ctx.save();
+    ctx.translate(w.x, w.y + bob);
+    ctx.fillStyle = PALETTE.wolf;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 24, 13, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(24, -6, 11, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(18, -15);
+    ctx.lineTo(22, -26);
+    ctx.lineTo(27, -15);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(28, -15);
+    ctx.lineTo(33, -25);
+    ctx.lineTo(36, -13);
+    ctx.closePath();
+    ctx.fill();
+    // Tail.
+    ctx.strokeStyle = PALETTE.wolfDark;
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(-22, -2);
+    ctx.quadraticCurveTo(-34, -10, -30, 4);
+    ctx.stroke();
+    // Legs.
+    ctx.strokeStyle = PALETTE.wolfDark;
+    ctx.lineWidth = 4;
+    for (const lx of [-14, -4, 8, 16]) {
+      ctx.beginPath();
+      ctx.moveTo(lx, 8);
+      ctx.lineTo(lx + Math.sin(t * 10 + w.phase + lx) * 4, 16);
+      ctx.stroke();
+    }
+    // Eyes glow at night.
+    ctx.fillStyle = '#ff5252';
+    ctx.beginPath();
+    ctx.arc(28, -8, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+    // HP pips.
+    if (w.hp < WOLF.hp) {
+      ctx.fillStyle = '#e53935';
+      ctx.fillRect(14, -34, 10 * w.hp, 4);
+    }
+    ctx.restore();
+  }
+
+  function drawPlayer(state) {
+    const p = state.player;
+    const blink = p.invuln > 0 && Math.floor(state.time * 12) % 2 === 0;
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    if (blink) ctx.globalAlpha = 0.4;
+    // Shadow.
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    ctx.beginPath();
+    ctx.ellipse(0, 16, 16, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Body.
+    ctx.fillStyle = PALETTE.playerShirt;
+    roundRect(-11, -6, 22, 22, 8);
+    ctx.fill();
+    // Head.
+    ctx.fillStyle = PALETTE.playerSkin;
+    ctx.beginPath();
+    ctx.arc(0, -16, 11, 0, Math.PI * 2);
+    ctx.fill();
+    // Hat.
+    ctx.fillStyle = PALETTE.playerHat;
+    ctx.beginPath();
+    ctx.arc(0, -19, 11, Math.PI, 0);
+    ctx.fill();
+    ctx.fillRect(-14, -20, 28, 4);
+    // Axe swing arc.
+    if (p.swing > 0) {
+      ctx.save();
+      ctx.rotate(p.face);
+      ctx.strokeStyle = '#cfd8dc';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(0, 0, 34, -0.9, 0.9);
+      ctx.stroke();
+      ctx.fillStyle = '#8d6e63';
+      ctx.fillRect(26, -3, 16, 5);
+      ctx.restore();
+    } else {
+      // Axe resting on the shoulder.
+      ctx.save();
+      ctx.rotate(p.face + 0.6);
+      ctx.fillStyle = '#8d6e63';
+      ctx.fillRect(10, -3, 16, 4);
+      ctx.fillStyle = '#b0bec5';
+      ctx.fillRect(24, -8, 5, 12);
+      ctx.restore();
+    }
+    ctx.restore();
+    // Gather progress ring.
+    if (state.gatherTarget) {
+      const frac = state.gatherProgress / 0.7;
+      ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y - 34, 14, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = '#ffd54f';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y - 34, 14, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+
+  function bar(x, y, w, h, frac, color, label, value) {
+    ctx.fillStyle = PALETTE.barBack;
+    roundRect(x, y, w, h, h / 2);
+    ctx.fill();
+    ctx.fillStyle = color;
+    if (frac > 0) {
+      roundRect(x + 2, y + 2, Math.max(6, (w - 4) * frac), h - 4, (h - 4) / 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = PALETTE.text;
+    ctx.font = 'bold 13px ' + FONT;
+    ctx.textAlign = 'left';
+    ctx.fillText(label, x + 8, y + h / 2 + 5);
+    ctx.textAlign = 'right';
+    ctx.fillText(value, x + w - 8, y + h / 2 + 5);
+    ctx.textAlign = 'left';
+  }
+
+  function drawHud(state, best) {
+    const p = state.player;
+    // Top-left vitals.
+    ctx.fillStyle = PALETTE.panel;
+    roundRect(14, 12, 260, 76, 12);
+    ctx.fill();
+    ctx.strokeStyle = PALETTE.panelEdge;
+    ctx.stroke();
+    bar(24, 22, 240, 22, p.hp / 100, PALETTE.hp, '♥ HEALTH', `${Math.ceil(p.hp)}`);
+    bar(24, 52, 240, 22, p.hunger / 100, PALETTE.hunger, '🍗 HUNGER', `${Math.ceil(p.hunger)}`);
+    // Top-centre day clock.
+    const dayLabel = `DAY ${state.day}`;
+    const clockW = 220;
+    const cx = FIELD.width / 2 - clockW / 2;
+    ctx.fillStyle = PALETTE.panel;
+    roundRect(cx, 12, clockW, 52, 12);
+    ctx.fill();
+    ctx.strokeStyle = PALETTE.panelEdge;
+    ctx.stroke();
+    ctx.fillStyle = PALETTE.text;
+    ctx.font = 'bold 17px ' + FONT;
+    ctx.textAlign = 'center';
+    ctx.fillText(`${state.night > 0.5 ? '🌙' : '☀️'} ${dayLabel}`, FIELD.width / 2, 33);
+    // Day progress: gold for day, indigo for night.
+    ctx.fillStyle = PALETTE.barBack;
+    roundRect(cx + 16, 44, clockW - 32, 8, 4);
+    ctx.fill();
+    ctx.fillStyle = state.night > 0.5 ? '#7e8cff' : '#ffd54f';
+    roundRect(cx + 16, 44, (clockW - 32) * state.dayT, 8, 4);
+    ctx.fill();
+    ctx.textAlign = 'left';
+    // Top-right score.
+    ctx.fillStyle = PALETTE.panel;
+    roundRect(FIELD.width - 234, 12, 220, 52, 12);
+    ctx.fill();
+    ctx.strokeStyle = PALETTE.panelEdge;
+    ctx.stroke();
+    ctx.fillStyle = PALETTE.text;
+    ctx.font = 'bold 16px ' + FONT;
+    ctx.textAlign = 'right';
+    ctx.fillText(`SCORE ${state.score}`, FIELD.width - 28, 33);
+    ctx.fillStyle = PALETTE.muted;
+    ctx.font = '13px ' + FONT;
+    ctx.fillText(`BEST ${Math.max(best, state.score)}`, FIELD.width - 28, 52);
+    ctx.textAlign = 'left';
+    // Bottom-left inventory.
+    const inv = state.inv;
+    ctx.fillStyle = PALETTE.panel;
+    roundRect(14, FIELD.height - 64, 320, 50, 12);
+    ctx.fill();
+    ctx.strokeStyle = PALETTE.panelEdge;
+    ctx.stroke();
+    ctx.fillStyle = PALETTE.text;
+    ctx.font = 'bold 16px ' + FONT;
+    ctx.fillText(`🪵 ${inv.wood}   🪨 ${inv.stone}   🫐 ${inv.berries}   🍖 ${inv.meat}`, 28, FIELD.height - 32);
+    // Bottom-centre prompt.
+    const prompt = currentPrompt(state);
+    if (prompt) {
+      ctx.font = 'bold 15px ' + FONT;
+      const w = ctx.measureText(prompt).width + 28;
+      ctx.fillStyle = PALETTE.panel;
+      roundRect(FIELD.width / 2 - w / 2, FIELD.height - 58, w, 38, 19);
+      ctx.fill();
+      ctx.strokeStyle = PALETTE.panelEdge;
+      ctx.stroke();
+      ctx.fillStyle = '#ffe082';
+      ctx.textAlign = 'center';
+      ctx.fillText(prompt, FIELD.width / 2, FIELD.height - 33);
+      ctx.textAlign = 'left';
+    }
+    // Toast message.
+    if (state.messageT > 0 && state.message) {
+      ctx.font = 'bold 16px ' + FONT;
+      const w = ctx.measureText(state.message).width + 32;
+      ctx.fillStyle = 'rgba(12, 18, 32, 0.85)';
+      roundRect(FIELD.width / 2 - w / 2, 84, w, 36, 18);
+      ctx.fill();
+      ctx.fillStyle = PALETTE.text;
+      ctx.textAlign = 'center';
+      ctx.fillText(state.message, FIELD.width / 2, 108);
+      ctx.textAlign = 'left';
+    }
+    // Night danger banner.
+    if (state.night > 0.5 && state.wolves.length > 0) {
+      ctx.fillStyle = '#ff5252';
+      ctx.font = 'bold 15px ' + FONT;
+      ctx.textAlign = 'right';
+      ctx.fillText(`🐺 ${state.wolves.length} WOLF${state.wolves.length > 1 ? 'ES' : ''} NEARBY — SPACE TO ATTACK`, FIELD.width - 16, 92);
+      ctx.textAlign = 'left';
+    }
+  }
+
+  function currentPrompt(state) {
+    const p = state.player;
+    const dSite = Math.hypot(p.x - SITE.x, p.y - SITE.y);
+    if (dSite < 110) {
+      if (!state.campfire.built) return state.inv.wood >= 3 && state.inv.stone >= 2
+        ? 'Press B — build campfire (3 wood, 2 stone)'
+        : 'Campfire site — need 3 wood + 2 stone (hold E at trees & rocks)';
+      if (!state.shelter.built) return state.inv.wood >= 5 && state.inv.stone >= 3
+        ? 'Press B — build shelter (5 wood, 3 stone)'
+        : 'Campfire lit — shelter needs 5 wood + 3 stone';
+      return 'Home sweet home — rest here to heal';
+    }
+    if (state.gatherTarget) {
+      const kind = state.gatherTarget.kind;
+      return kind === 'tree' ? 'Chopping… hold E' : kind === 'rock' ? 'Mining… hold E' : 'Picking berries… hold E';
+    }
+    // Nearest resource hint.
+    let best = null;
+    let bestD = Infinity;
+    for (const r of state.resources) {
+      if (r.depleted) continue;
+      const d = Math.hypot(p.x - r.x, p.y - r.y);
+      if (d < bestD) { bestD = d; best = r; }
+    }
+    if (best && bestD < 130) {
+      return best.kind === 'tree' ? 'Hold E — chop this tree' : best.kind === 'rock' ? 'Hold E — mine this rock' : 'Hold E — pick berries';
+    }
+    if (state.night > 0.5 && !state.campfire.built) return 'Night is here and you have no fire — gather fast!';
+    if (p.hunger < 45 && (state.inv.berries > 0 || state.inv.meat > 0)) return 'Hungry! Press Q to eat berries, F to eat meat';
+    return 'WASD / arrows to move — E gather — B build — Q eat — SPACE attack';
+  }
+
+  function drawWorld(state) {
+    drawSky(state);
+    drawIsland(state);
+    // Entities sorted by y so nearer things draw over farther ones.
+    const items = [];
+    for (const r of state.resources) items.push({ y: r.y, draw: () => (r.kind === 'tree' ? drawTree(r, state.time) : r.kind === 'rock' ? drawRock(r) : drawBush(r)) });
+    items.push({ y: SITE.y, draw: () => { drawShelter(state); drawCampfire(state); } });
+    for (const w of state.wolves) items.push({ y: w.y, draw: () => drawWolf(w, state.time) });
+    items.push({ y: state.player.y, draw: () => drawPlayer(state) });
+    items.sort((a, b) => a.y - b.y);
+    for (const it of items) it.draw();
+    // Night darkness, with the campfire glow cut through it.
+    if (state.night > 0.02) {
+      ctx.fillStyle = `rgba(6, 10, 34, ${0.55 * state.night})`;
+      ctx.fillRect(0, 0, FIELD.width, FIELD.height);
+      if (state.campfire.built) {
+        const g = ctx.createRadialGradient(SITE.x, SITE.y, 20, SITE.x, SITE.y, 230);
+        g.addColorStop(0, 'rgba(255, 170, 60, 0.55)');
+        g.addColorStop(0.6, 'rgba(255, 140, 40, 0.22)');
+        g.addColorStop(1, 'rgba(255, 140, 40, 0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(SITE.x - 230, SITE.y - 230, 460, 460);
+      }
+    }
+  }
+
+  function overlay(title, lines, accent) {
+    ctx.fillStyle = 'rgba(8, 12, 26, 0.62)';
+    ctx.fillRect(0, 0, FIELD.width, FIELD.height);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = accent;
+    ctx.font = 'bold 64px ' + FONT;
+    ctx.fillText(title, FIELD.width / 2, 250);
+    ctx.fillStyle = PALETTE.text;
+    ctx.font = '20px ' + FONT;
+    lines.forEach((line, i) => ctx.fillText(line, FIELD.width / 2, 300 + i * 32));
+    ctx.textAlign = 'left';
+  }
+
+  function draw(state, screen, best) {
+    fit();
+    if (screen === SCREEN_TITLE) {
+      drawWorld(state);
+      overlay('EMBER ISLE', [
+        'Survive the island. Gather by day, keep the fire lit by night.',
+        'Chop wood • mine stone • pick berries • build a campfire & shelter',
+        'Wolves hunt after dark — your axe, and your fire, are your friends.',
+        '',
+        'Move: WASD / arrows    Gather: hold E    Build: B    Eat: Q / F',
+        'Attack: SPACE or click    Pause: P    Mute: M',
+        '',
+        'Press SPACE or click to start',
+        best > 0 ? `Best score: ${best}` : 'Your first night awaits…',
+      ], '#ffb74d');
+      return;
+    }
+    drawWorld(state);
+    drawHud(state, best);
+    if (screen === SCREEN_PAUSED) {
+      overlay('PAUSED', ['Press P or SPACE to keep surviving.'], '#e3f2fd');
+    }
+    if (screen === SCREEN_OVER) {
+      overlay('THE ISLAND CLAIMS YOU', [
+        `You survived ${state.daysSurvived} night${state.daysSurvived === 1 ? '' : 's'} on Ember Isle.`,
+        `Score ${state.score}  •  Gathered ${state.gathered}  •  Built ${state.builtCount}  •  Wolves beaten ${state.wolvesDown}`,
+        '',
+        'Press SPACE or click to try again',
+        best > 0 ? `Best score: ${best}` : '',
+      ], '#ff8a80');
+    }
+  }
+
+  return { draw };
+}

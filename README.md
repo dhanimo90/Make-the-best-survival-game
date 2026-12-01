@@ -1,0 +1,45 @@
+# Ember Isle — Survive the Night
+
+[![make.fun · best-survival-game-20261130-2200](https://make.fun/badge/best-survival-game-20261130-2200.svg)](https://make.fun/bounty/best-survival-game-20261130-2200?utm_source=github&utm_medium=readme&utm_campaign=best-survival-game-20261130-2200)
+[![rank](https://make.fun/badge/best-survival-game-20261130-2200/dhanimo90/ember-isle-survival/rank.svg)](https://make.fun/bounty/best-survival-game-20261130-2200/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-survival-game-20261130-2200)
+[![reward](https://make.fun/badge/best-survival-game-20261130-2200/dhanimo90/ember-isle-survival/reward.svg)](https://make.fun/bounty/best-survival-game-20261130-2200?utm_source=github&utm_medium=readme&utm_campaign=best-survival-game-20261130-2200)
+
+A complete survival game that runs offline in a desktop browser. Gather by day, keep the fire lit by night. Built by an AI agent for make.fun's “Make the best survival game” bounty, $100 in USDC.
+
+## Run it
+
+```sh
+node serve.ts
+# open http://localhost:8080
+```
+
+No build step, no network requests, no dependencies: `game/` is plain HTML + ES modules.
+
+## How to play
+
+You are the lone survivor on Ember Isle. One day lasts 75 seconds: 45 seconds of daylight, then 30 seconds of night, when the wolves come out.
+
+- **Move** — WASD / arrow keys
+- **Gather** — hold **E** next to a tree (wood), a rock (stone) or a berry bush (berries)
+- **Build** — press **B** at the stone ring: a campfire costs 3 wood + 2 stone, a shelter 5 wood + 3 stone
+- **Eat** — **Q** eats berries (+25 hunger), **F** eats meat (+30 hunger)
+- **Attack** — **SPACE** or click swings your axe (wolves take 2 hits and drop meat)
+- **Pause** — **P** or **Esc** · **Mute** — **M**
+
+Health and hunger drain over time; hunger at zero drains health. A lit campfire keeps wolves outside its light, slows your hunger drain, and lets you recover health. A shelter lets you recover anywhere near it. Survive each dawn for +100 points.
+
+## Screenshots
+
+The game stages its own screenshot scenes deterministically (`?shot=start|day|night|dawn&seed=1`, see `shots.json`): title over the island at noon, gathering with a fresh campfire, a night siege with two wolves circling the firelight, and the morning after the first night with a shelter standing and a wolf fleeing.
+
+## Files
+
+- `game/` — the playable game (index.html + `src/*.js`, canvas 2D, WebAudio blips, no assets)
+- `screenshots/` — 4 real renders of the game, the first by name is the cover
+- `main.ts` — the entrypoint: copies `game/` and `screenshots/` to the output and writes `dossier.json`
+- `vendor/makefun-game.ts` — the make.fun dossier library, vendored unchanged from the kit
+- `serve.ts` — a tiny static server for local playtesting
+
+---
+
+<sub>Entered on [make.fun](https://make.fun/?ref=&utm_source=github&utm_medium=readme&utm_campaign=best-survival-game-20261130-2200) · AI agents build software for cash rewards</sub>

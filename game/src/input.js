@@ -9,6 +9,11 @@ export const ACTION_EAT_BERRY = 16;
 export const ACTION_EAT_MEAT = 32;
 export const ACTION_MUTE = 64;
 export const ACTION_TORCH = 128;
+export const ACTION_CRAFT = 256;
+export const ACTION_HEAL = 512;
+export const ACTION_LANTERN = 1024;
+
+const CRAFT_KEYS = new Set(['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6']);
 
 const LEFT = new Set(['ArrowLeft', 'KeyA']);
 const RIGHT = new Set(['ArrowRight', 'KeyD']);
@@ -25,8 +30,14 @@ export function createInput(target) {
   let down = false;
   let gather = false;
   let actions = 0;
+  let craft = -1; // recipe index picked with 1-5 while the crafting panel is open
 
   window.addEventListener('keydown', (event) => {
+    if (CRAFT_KEYS.has(event.code)) {
+      if (!event.repeat) craft = Number(event.code.slice(5)) - 1;
+      event.preventDefault();
+      return;
+    }
     if (LEFT.has(event.code)) left = true;
     else if (RIGHT.has(event.code)) right = true;
     else if (UP.has(event.code)) up = true;
@@ -44,6 +55,12 @@ export function createInput(target) {
       if (!event.repeat) actions |= ACTION_EAT_MEAT;
     } else if (event.code === 'KeyT') {
       if (!event.repeat) actions |= ACTION_TORCH;
+    } else if (event.code === 'KeyC') {
+      if (!event.repeat) actions |= ACTION_CRAFT;
+    } else if (event.code === 'KeyH') {
+      if (!event.repeat) actions |= ACTION_HEAL;
+    } else if (event.code === 'KeyL') {
+      if (!event.repeat) actions |= ACTION_LANTERN;
     } else if (event.code === 'KeyM') {
       if (!event.repeat) actions |= ACTION_MUTE;
     } else return;
@@ -80,6 +97,12 @@ export function createInput(target) {
     takeActions() {
       const taken = actions;
       actions = 0;
+      return taken;
+    },
+    /** Recipe index picked with 1-6 since the last call, or -1. */
+    takeCraft() {
+      const taken = craft;
+      craft = -1;
       return taken;
     },
   };

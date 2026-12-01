@@ -7,7 +7,7 @@
 import { BEST_KEY, STEP } from './config.js';
 import { createRandom } from './random.js';
 import { createWorld, EVENT_BOSS, EVENT_BUILD, EVENT_DAWN, EVENT_GATHER, EVENT_HIT, EVENT_ITEM, EVENT_NIGHT, EVENT_OVER, EVENT_RAVEN, EVENT_TORCH, EVENT_TROLL, EVENT_WIN, EVENT_WOLF_DOWN } from './world.js';
-import { ACTION_ATTACK, ACTION_BUILD, ACTION_CONFIRM, ACTION_EAT_BERRY, ACTION_EAT_MEAT, ACTION_MUTE, ACTION_PAUSE, ACTION_TORCH, createInput } from './input.js';
+import { ACTION_ATTACK, ACTION_BUILD, ACTION_CONFIRM, ACTION_CRAFT, ACTION_EAT_BERRY, ACTION_EAT_MEAT, ACTION_HEAL, ACTION_LANTERN, ACTION_MUTE, ACTION_PAUSE, ACTION_TORCH, createInput } from './input.js';
 import { createRenderer, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE, SCREEN_WIN } from './render.js';
 import { stageShot } from './shots.js';
 
@@ -170,6 +170,7 @@ function runGame() {
       gather: input.gathering(),
       build: false,
       torch: false,
+      lantern: false,
       attack: false,
       eatBerry: false,
       eatMeat: false,
@@ -178,6 +179,7 @@ function runGame() {
     const actions = input.takeActions();
     if (actions & ACTION_BUILD) stepInput.build = true;
     if (actions & ACTION_TORCH) stepInput.torch = true;
+    if (actions & ACTION_LANTERN) stepInput.lantern = true;
     if (actions & ACTION_ATTACK) stepInput.attack = true;
     if (actions & ACTION_EAT_BERRY) stepInput.eatBerry = true;
     if (actions & ACTION_EAT_MEAT) stepInput.eatMeat = true;
@@ -194,8 +196,33 @@ function runGame() {
       const muted = sound.toggleMute();
       announce(muted ? 'Sound off.' : 'Sound on.');
     }
+    // Crafting panel: C opens it (the world pauses while you craft), C or
+    // Esc closes it, 1-5 craft a recipe, H uses a bandage.
+    const wasCrafting = world.state.craftingOpen;
+    if (actions & ACTION_CRAFT && screen === SCREEN_PLAY) {
+      world.state.craftingOpen = !world.state.craftingOpen;
+      input.takeCraft(); // discard any stale digit press
+      announce(world.state.craftingOpen ? 'Crafting — press 1-5 to craft, C to close.' : 'Playing.');
+    }
+    if (world.state.craftingOpen && screen === SCREEN_PLAY) {
+      if (actions & ACTION_PAUSE) {
+        world.state.craftingOpen = false;
+        input.takeCraft();
+        announce('Playing.');
+      } else {
+        const idx = input.takeCraft();
+        if (idx >= 0) {
+          const ev = world.craft(idx);
+          if (ev & EVENT_ITEM) sound.item();
+        }
+      }
+    }
+    if (actions & ACTION_HEAL && screen === SCREEN_PLAY) {
+      const ev = world.heal();
+      if (ev & EVENT_ITEM) sound.item();
+    }
     if (actions & ACTION_CONFIRM && (screen === SCREEN_TITLE || screen === SCREEN_OVER || screen === SCREEN_WIN)) startGame();
-    else if (actions & ACTION_PAUSE && screen === SCREEN_PLAY) {
+    else if (actions & ACTION_PAUSE && screen === SCREEN_PLAY && !wasCrafting && !world.state.craftingOpen) {
       screen = SCREEN_PAUSED;
       announce('Paused.');
     } else if (actions & (ACTION_PAUSE | ACTION_CONFIRM) && screen === SCREEN_PAUSED) {
@@ -209,6 +236,8 @@ function runGame() {
     accumulator += Math.min((now - last) / 1000, MAX_FRAME);
     last = now;
     handleActions();
+    // While the crafting panel is open the world waits — you craft in peace.
+    if (world.state.craftingOpen) accumulator = 0;
     if (screen === SCREEN_TITLE || screen === SCREEN_PLAY) {
       while (accumulator >= STEP && (screen === SCREEN_TITLE || screen === SCREEN_PLAY)) {
         step();
